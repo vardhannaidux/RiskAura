@@ -1,0 +1,15 @@
+{
+  "type": "record",
+  "name": "Alert",
+  "namespace": "riskaura.alert",
+  "doc": "Fraud or system alert (topic alerts).",
+  "fields": [
+    {"name": "alert_id", "type": "string"},
+    {"name": "created_at", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "kind", "type": {"type": "enum", "name": "AlertKind", "symbols": ["TXN_DECLINED", "TXN_REVIEW", "MULE_RING", "DRIFT", "SYSTEM"]}},
+    {"name": "severity", "type": {"type": "enum", "name": "Severity", "symbols": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]}},
+    {"name": "subject_ids", "type": {"type": "array", "items": "string"}, "doc": "txn ids or account ids involved"},
+    {"name": "summary", "type": "string"},
+    {"name": "reason_codes", "type": {"type": "array", "items": "string"}, "default": []}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "type": "record",
+  "name": "AnalystLabel",
+  "namespace": "riskaura.case",
+  "doc": "Analyst verdict on a case (topic labels). Feeds retraining.",
+  "fields": [
+    {"name": "txn_id", "type": "string"},
+    {"name": "case_id", "type": "string"},
+    {"name": "analyst_id", "type": "string"},
+    {"name": "labelled_at", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "is_fraud", "type": "boolean"},
+    {"name": "fraud_type", "type": ["null", "string"], "default": null},
+    {"name": "notes", "type": ["null", "string"], "default": null}
+  ]
+}

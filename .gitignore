@@ -1,0 +1,48 @@
+# Secrets
+.env
+*.pem
+*.key
+terraform.tfvars
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+
+# Data and artefacts (tracked by DVC, not git)
+/data/raw/
+/data/processed/
+/data/simulated/
+/mlruns/
+/mlartifacts/
+*.parquet
+*.csv
+!/data/samples/*.csv
+
+# Local scratch
+/.tmp/
+/.cache/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,20 @@
+{
+  "type": "record",
+  "name": "Decision",
+  "namespace": "riskaura.txn",
+  "doc": "Scoring output (topic txn.decision). Key = payer_id.",
+  "fields": [
+    {"name": "txn_id", "type": "string"},
+    {"name": "payer_id", "type": "string"},
+    {"name": "decided_at", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "decision", "type": {"type": "enum", "name": "DecisionType", "symbols": ["APPROVE", "REVIEW", "DECLINE"]}},
+    {"name": "risk_score", "type": "double", "doc": "Calibrated probability of fraud, 0..1"},
+    {"name": "layer_scores", "type": {"type": "map", "values": "double"}, "doc": "rules, gbm, anomaly, graph"},
+    {"name": "reason_codes", "type": {"type": "array", "items": "string"}},
+    {"name": "rules_fired", "type": {"type": "array", "items": "string"}, "default": []},
+    {"name": "model_version", "type": "string"},
+    {"name": "challenger_score", "type": ["null", "double"], "default": null, "doc": "Shadow model score, never used for the decision"},
+    {"name": "degraded", "type": "boolean", "default": false, "doc": "True when the model was unavailable and rules alone decided"},
+    {"name": "latency_ms", "type": "double"}
+  ]
+}

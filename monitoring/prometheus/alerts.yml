@@ -1,0 +1,27 @@
+groups:
+  - name: riskaura-slo
+    rules:
+      - alert: ScoringLatencyP99High
+        expr: histogram_quantile(0.99, sum(rate(riskaura_decision_latency_seconds_bucket[5m])) by (le)) > 0.150
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "Decision p99 latency above 150 ms for 5 minutes" }
+
+      - alert: ScoringDegraded
+        expr: sum(rate(riskaura_decisions_total{degraded="true"}[5m])) > 0
+        for: 1m
+        labels: { severity: page }
+        annotations: { summary: "Scoring service is in rules-only fallback mode" }
+
+      - alert: ReviewRateDoubled
+        expr: (sum(rate(riskaura_decisions_total{decision="review"}[1h])) / sum(rate(riskaura_decisions_total[1h])))
+              > 2 * (sum(rate(riskaura_decisions_total{decision="review"}[1d] offset 1d)) / sum(rate(riskaura_decisions_total[1d] offset 1d)))
+        for: 15m
+        labels: { severity: ticket }
+        annotations: { summary: "Review rate has doubled compared with yesterday" }
+
+      - alert: FeatureDriftPSI
+        expr: max(riskaura_feature_psi) > 0.2
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "PSI above 0.2 on a monitored feature" }

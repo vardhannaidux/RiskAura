@@ -1,0 +1,11 @@
+route:
+  receiver: dashboard
+  group_by: ["alertname"]
+  group_wait: 10s
+  repeat_interval: 1h
+
+receivers:
+  - name: dashboard
+    webhook_configs:
+      - url: http://realtime:8000/internal/alertmanager
+        send_resolved: true

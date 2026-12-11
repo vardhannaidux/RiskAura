@@ -1,0 +1,28 @@
+{
+  "type": "record",
+  "name": "Transaction",
+  "namespace": "riskaura.txn",
+  "doc": "A UPI-style payment event (topic txn.raw). Key = payer_id.",
+  "fields": [
+    {"name": "txn_id", "type": "string", "doc": "Globally unique id; also the idempotency key"},
+    {"name": "event_time", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "payer_id", "type": "string"},
+    {"name": "payer_vpa", "type": "string", "doc": "UPI ID, e.g. name@bank. Masked before logging."},
+    {"name": "payee_id", "type": "string"},
+    {"name": "payee_vpa", "type": "string"},
+    {"name": "payee_type", "type": {"type": "enum", "name": "PayeeType", "symbols": ["PERSON", "MERCHANT"]}},
+    {"name": "amount", "type": "double", "doc": "Rupees"},
+    {"name": "txn_type", "type": {"type": "enum", "name": "TxnType", "symbols": ["P2P", "P2M", "COLLECT", "QR", "REFUND"]}},
+    {"name": "channel", "type": {"type": "enum", "name": "Channel", "symbols": ["APP", "QR", "COLLECT_REQUEST", "INTENT"]}},
+    {"name": "device_id", "type": "string"},
+    {"name": "ip_address", "type": ["null", "string"], "default": null},
+    {"name": "lat", "type": "double"},
+    {"name": "lon", "type": "double"},
+    {"name": "city", "type": ["null", "string"], "default": null},
+    {"name": "merchant_category", "type": ["null", "string"], "default": null},
+    {"name": "sim_changed_recently", "type": "boolean", "default": false},
+    {"name": "pin_attempts", "type": "int", "default": 1},
+    {"name": "label_is_fraud", "type": ["null", "boolean"], "default": null, "doc": "Ground truth from the simulator only; never used by scoring"},
+    {"name": "label_scenario", "type": ["null", "string"], "default": null}
+  ]
+}
