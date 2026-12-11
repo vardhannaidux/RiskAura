@@ -14,21 +14,21 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 
 ## Phase 2 — Ingestion (needs nothing running)
 
-- [ ] **T01 — Shared settings and logging** (`services/common/`)
+- [x] **T01 — Shared settings and logging** (`services/common/`)
   Create `services/common/settings.py` (pydantic-settings reading `.env.example` keys), `services/common/logging.py` (JSON logs) and `services/common/pii.py` with `mask_vpa("user123@oksbi") -> "us*****@oksbi"` and `mask_phone`. Tests for masking edge cases.
 
-- [ ] **T02 — Transaction Pydantic model** (`services/common/models.py`)
+- [x] **T02 — Transaction Pydantic model** (`services/common/models.py`)
   Pydantic v2 models `Transaction`, `Decision`, `AnalystLabel`, `Alert` that mirror `schemas/avro/*.avsc` exactly (same field names, enums). Test: every Avro field exists in the model and vice versa (parse the .avsc JSON in the test).
 
-- [ ] **T03 — Gateway service** (`services/gateway/main.py`)
+- [x] **T03 — Gateway service** (`services/gateway/main.py`)
   FastAPI app: `POST /v1/transactions` (validate, idempotency via Redis `SET NX EX 86400` on `txn_id`, produce to `txn.raw` keyed by `payer_id`), `POST /v1/score` (synchronous path: calls scoring service over HTTP, timeout 120 ms), `GET /healthz`, `/metrics` (prometheus-client). Kafka producer and Redis behind small interfaces so tests use fakes. Malformed payloads → 422 and a copy to `txn.dlq`.
 
-- [ ] **T04 — JWT auth + RBAC** (`services/common/auth.py`)
+- [x] **T04 — JWT auth + RBAC** (`services/common/auth.py`)
   Login endpoint helper, `require_role("admin"|"analyst"|"viewer")` FastAPI dependency, bcrypt password hashing. Tests for each role.
 
 ## Phase 3 — Features
 
-- [ ] **T05 — Online feature functions** (`services/feature/features.py`)
+- [x] **T05 — Online feature functions** (`services/feature/features.py`)
   Pure functions over a `FeatureStore` interface (Redis in prod, dict in tests): velocity count+amount per payer for 1m/10m/1h/24h (Redis sorted sets keyed `vel:{payer}`), EWMA profile (amount, hour), device features (new device, accounts per device, device change before large amount), location (haversine distance from last txn, travel speed km/h), payee features (first-time payee, payee account age, payee fan-in 24h). Must only use data **at or before** the event time (test for leakage).
 
 - [ ] **T06 — Offline feature builder** (`ml/features_offline.py`)
@@ -36,7 +36,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 
 ## Phase 4 — Detection
 
-- [ ] **T07 — Rules engine** (`services/scoring/rules.py`)
+- [x] **T07 — Rules engine** (`services/scoring/rules.py`)
   Evaluate the JSON `expression` format used in `db/init/001_schema.sql` seed rules (`gt`, `gte`, `lt`, `eq`, `all`, `any`, `blocklisted`). Returns fired rule ids, actions and a rules score. Tests per operator.
 
 - [ ] **T08 — Training script, supervised layer** (`ml/train_gbm.py`)

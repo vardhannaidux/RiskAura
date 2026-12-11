@@ -1,0 +1,47 @@
+"""Typed settings for every service, read from environment / .env (keys match .env.example)."""
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    service_name: str = "riskaura"
+
+    postgres_user: str = "riskaura"
+    postgres_password: str = "riskaura-local-dev"
+    postgres_db: str = "riskaura"
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+
+    redis_url: str = "redis://localhost:6379/0"
+
+    kafka_bootstrap: str = "localhost:9092"
+    schema_registry_url: str = "http://localhost:8081"
+
+    jwt_secret: str = "dev-only-insecure-secret-change-me"
+    jwt_expire_minutes: int = 60
+
+    mlflow_tracking_uri: str = "http://localhost:5000"
+
+    scoring_url: str = "http://localhost:8002"
+    model_timeout_ms: int = 80
+    score_timeout_ms: int = 120
+    decision_review_threshold: float = 0.35
+    decision_decline_threshold: float = 0.80
+
+    rate_limit_per_second: float = 2000.0
+    rate_limit_burst: int = 4000
+
+    @property
+    def postgres_dsn(self) -> str:
+        return (f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
+                f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
