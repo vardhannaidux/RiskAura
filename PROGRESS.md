@@ -1,3 +1,5 @@
+ALL TASKS DONE (T01-T22). Remaining follow-ups are listed in the log below.
+
 # Progress
 
 Single source of truth for where the build is. Any agent (Claude Code, Jules) must read this first and update it before finishing.
@@ -42,3 +44,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - T19 done: infra/k8s (kind config, kustomize, redis/postgres/kafka single-node, 5 service Deployments, scoring HPA 2-8 @60% CPU + PDB). Secrets created by kubectl, not committed. Not applied to a real cluster; YAML structure tests only.
 - T20 done: infra/terraform (EC2 Compose host, private S3, RDS Postgres db.t4g.micro w/ Secrets Manager password, us-east-1 billing alarm). NOT applied and not terraform-validated (binary unavailable); static text tests only. allowed_cidr required, never 0.0.0.0/0.
 - T21 done: docs/threat-model.md (STRIDE per component with honest Done/Partial/Open status, ML evasion/poisoning, top residual risks) + coverage test.
+- T22 done: .github/workflows/ci.yml (ruff + pytest on 3.12, docker build matrix for 5 services without pushing, dashboard build; read-only permissions, no secrets). Not run on GitHub yet. Follow-ups: scoring/feature service mains, Postgres case repo, MLflow registry adapter, real benchmark numbers.

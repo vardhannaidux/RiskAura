@@ -67,4 +67,4 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 - [x] **T19 — Kubernetes manifests** (`infra/k8s/`) for kind, HPA on scoring.
 - [x] **T20 — Terraform** (`infra/terraform/`): one EC2 running Compose, S3 bucket, RDS free tier, billing alarm. **Do not apply.**
 - [x] **T21 — Threat model** (`docs/threat-model.md`).
-- [~] night/tasks-1 (run started 05:17 UTC) **T22 — GitHub Actions CI**: ruff, pytest, docker build.
+- [x] **T22 — GitHub Actions CI**: ruff, pytest, docker build.
