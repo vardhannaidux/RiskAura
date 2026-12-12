@@ -63,3 +63,10 @@ def mask_record(rec: dict[str, Any]) -> dict[str, Any]:
         else:
             out[k] = mask_phone(v)
     return out
+
+
+def mask_identifier(value: str | None) -> str | None:
+    """Device ids and other opaque identifiers: keep the first and last character only."""
+    if value is None:
+        return None
+    return _mask_middle(str(value))

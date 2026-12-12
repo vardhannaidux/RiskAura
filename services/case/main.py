@@ -13,6 +13,11 @@ from typing import Any, Protocol
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
+from services.case.investigation import (
+    InMemoryInvestigationSource,
+    InvestigationSource,
+    build_investigation,
+)
 from services.common import metrics as M
 from services.common.auth import Principal, UserStore, login, require_role
 from services.common.events import TOPIC_LABELS, EventProducer, KafkaEventProducer
@@ -135,9 +140,10 @@ async def open_case(repo: CaseRepository, d: DecisionIn, actor: str = "system") 
 
 
 def create_app(repo: CaseRepository | None = None, producer: EventProducer | None = None,
-               users: UserStore | None = None) -> FastAPI:
+               users: UserStore | None = None, investigation: InvestigationSource | None = None) -> FastAPI:
     s = get_settings()
     repo = repo or InMemoryCaseRepository()
+    investigation = investigation or InMemoryInvestigationSource()
     state: dict[str, Any] = {"producer": producer, "users": users}
     app = FastAPI(title="Risk Aura case service", version="0.1.0")
     M.mount_metrics(app)
@@ -177,6 +183,13 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         if c is None:
             raise HTTPException(404, "case not found")
         return asdict(c)
+
+    @app.get("/v1/accounts/{account_id}")
+    async def investigate_account(account_id: str, timeline_limit: int = 100,
+                                  p: Principal = Depends(require_role("viewer"))) -> dict:
+        """Timeline, devices, linked accounts (<= 2 hops) and latest reason codes. PII masked unless admin."""
+        limit = max(1, min(timeline_limit, 500))
+        return await build_investigation(account_id, investigation, p.role, timeline_limit=limit)
 
     @app.post("/v1/cases/{case_id}/assign")
     async def assign(case_id: str, p: Principal = Depends(require_role("analyst"))) -> dict:

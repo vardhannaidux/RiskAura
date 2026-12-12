@@ -50,6 +50,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T48 PyFlink velocity job (cloud, optional)
 - `streaming/velocity.py`: pure-Python event-time velocity windows (1m/10m/1h/24h, payer-scoped, watermark = max event time - 30 s, late events dropped and counted, state evicted past 24 h). Same definition as the Redis online store; a test checks parity with `OnlineFeatureStore` on a random in-order stream. `streaming/flink_velocity.py`: thin PyFlink wrapper (keyed process function, bounded out-of-orderness watermarks), imports pyflink lazily, marked no-cover; pyflink is not installed here, so the job itself was not run.
 
+## 2026-12-12 — T49 investigation API (cloud)
+- `GET /v1/accounts/{id}` (viewer+) in `services/case/investigation.py`: timeline (newest first, with decisions), devices with other accounts seen on them, linked-accounts subgraph within 2 hops (money edges and shared-device edges, breadth-first, frontier capped at 50 accounts per hop), latest decision's reason codes. Non-admin roles get VPAs, IPs and device ids masked (`services/common/pii.mask_identifier` added). Sources: in-memory (default) and `SqlInvestigationSource` over `transactions`/`decisions` (run in a thread). Tests in `tests/test_investigation.py`.
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:
