@@ -32,3 +32,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - T09 done: ml/train_anomaly.py (IsolationForest + torch autoencoder on legit only, unseen_fraud_experiment per-layer recall on synthetic_identity/dormant_account_revival). Real numbers need a full simulator run; not measured here.
 - T10 done: services/scoring/combiner.py (weighted, missing-layer renormalised, rule DECLINE override) + ml/thresholds.py (cost grid search).
 - T11 done: ml/explain.py (TreeSHAP top-k positive contributions -> template reason codes).
+- T12 done: ml/graph.py (money+device graph, PageRank, degrees, flow-through, BFS distance to known mules, networkx Louvain, precision@k). Small simulator check (3k users, 4 days, boosted mule rates, 20% mules revealed): precision@20=1.0, @100=0.36 (48 hidden mules) vs 1.5% base rate - toy scale, not a benchmark.
