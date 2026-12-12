@@ -1,4 +1,4 @@
-PHASE 7 DONE (cloud part)
+PHASE 7 DASHBOARD DONE (cloud)
 
 Cloud agent finished T35-T50 on night/tasks-3 (T51-T56 are left to the local agent). Phase 6 done.
 
