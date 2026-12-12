@@ -1,4 +1,4 @@
-T01-T22 done. Phase 6 (T23-T34) in progress: cloud agent works up from T23, local agent down from T34.
+PHASE 6 DONE (cloud part). Cloud finished T23-T28 (plus T24 feature loop, T27 drift). Still open for local: T29 and T33 (`[~] local`), T34 (needs Docker, not taken by cloud).
 
 # Progress
 
