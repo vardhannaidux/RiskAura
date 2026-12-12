@@ -20,6 +20,7 @@ import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Protocol
 
 import sqlalchemy as sa
@@ -27,6 +28,8 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
+
+from services.common import audit
 
 CONSUMER_GROUP = "scoring"
 _JSON = sa.JSON().with_variant(JSONB(), "postgresql")
@@ -129,11 +132,18 @@ class DecisionLedger:
                     where=processed_offsets.c.offset < stmt.excluded.offset,
                 )
                 conn.execute(stmt)
+            # same transaction: the audit entry exists if and only if this batch's decisions do
+            audit.append(conn, actor="scoring", action="decision_batch", entity_type="decisions",
+                         entity_id=self.group, at=now,
+                         details={"records": len(batch), "stored": inserted,
+                                  "decisions": sum(1 for r in batch if r.decision is not None),
+                                  "offsets": {f"{t}:{p}": o for (t, p), o in newest.items()}})
         return inserted
 
     def create_all(self) -> None:
         """Test helper and dev bootstrap. Production schema comes from init SQL and Alembic."""
         metadata.create_all(self.engine, tables=[decisions, processed_offsets])
+        audit.AuditLog(self.engine).create_all()
 
 
 class Outbox:
@@ -235,3 +245,16 @@ class KafkaOffsetSource:  # pragma: no cover - needs a broker; exercised in the 
 
     def close(self) -> None:
         self._c.close()
+
+
+def rules_fingerprint(path: Path) -> tuple[str, int] | None:
+    """(sha256, rule count) of a rules.json file, or None when the file is missing or unreadable."""
+    import hashlib
+    import json
+
+    try:
+        raw = path.read_bytes()
+        rows = json.loads(raw)
+    except (OSError, ValueError):
+        return None
+    return hashlib.sha256(raw).hexdigest(), len(rows) if isinstance(rows, list) else 0

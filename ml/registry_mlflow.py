@@ -30,9 +30,11 @@ PREVIOUS_TAG = "previous_champion"   # on each champion version: the version it 
 
 class MlflowRegistry:
     def __init__(self, tracking_uri: str, artifact_root: str | Path, model_name: str = MODEL_NAME,
-                 experiment: str = EXPERIMENT):
+                 experiment: str = EXPERIMENT, audit: Any | None = None):
+        """``audit`` is an ``services.common.audit.AuditLog``: promotions and rollbacks are written there."""
         self.client = MlflowClient(tracking_uri=tracking_uri, registry_uri=tracking_uri)
         self.name = model_name
+        self.audit = audit
         exp = self.client.get_experiment_by_name(experiment)
         self.experiment_id = exp.experiment_id if exp else self.client.create_experiment(
             experiment, artifact_location=Path(artifact_root).resolve().as_uri())
@@ -87,6 +89,9 @@ class MlflowRegistry:
         self.client.set_registered_model_alias(self.name, CHAMPION, prev)
         record = {"action": "rollback", "model": self.name, "from_version": str(cur.version),
                   "to_version": prev, "at_ms": int(time.time() * 1000)}
+        if self.audit is not None:
+            self.audit.record("registry", "model_rollback", "model", self.name,
+                              {"from_version": record["from_version"], "to_version": prev})
         if audit_path is not None:
             path = Path(audit_path)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,8 +114,13 @@ class MlflowRegistry:
     def _set_champion(self, version: str) -> None:
         cur = self._alias(CHAMPION)
         self.client.set_registered_model_alias(self.name, CHAMPION, version)
+        previous = None
         if cur is not None and str(cur.version) != str(version):
-            self.client.set_model_version_tag(self.name, str(version), PREVIOUS_TAG, str(cur.version))
+            previous = str(cur.version)
+            self.client.set_model_version_tag(self.name, str(version), PREVIOUS_TAG, previous)
+        if self.audit is not None:
+            self.audit.record("registry", "model_promoted", "model", self.name,
+                              {"version": str(version), "previous": previous})
 
     def _metrics(self, run_id: str) -> dict[str, float]:
         return {k: float(v) for k, v in self.client.get_run(run_id).data.metrics.items()}

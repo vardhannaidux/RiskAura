@@ -166,11 +166,17 @@ def build_engine(model_dir: str | None, combiner: Combiner | None = None) -> Sco
 def _run_exactly_once_worker(s: Any, engine: ScoringEngine, producer: EventProducer, stop: threading.Event) -> None:
     import sqlalchemy as sa
 
+    from services.common.audit import AuditLog
     from services.common.events import TOPIC_FEATURES
     from services.common.users import sync_dsn
-    from services.scoring.ledger import DecisionLedger, KafkaOffsetSource, run_exactly_once
+    from services.scoring.ledger import DecisionLedger, KafkaOffsetSource, rules_fingerprint, run_exactly_once
 
-    ledger = DecisionLedger(sa.create_engine(sync_dsn(s)), group=CONSUMER_GROUP)
+    db = sa.create_engine(sync_dsn(s))
+    ledger = DecisionLedger(db, group=CONSUMER_GROUP)
+    fingerprint = rules_fingerprint(Path(s.model_dir) / "rules.json")
+    if fingerprint is not None:
+        AuditLog(db).record("scoring", "rules_loaded", "rules", fingerprint[0], {"rules_sha256": fingerprint[0],
+                                                                              "count": fingerprint[1]})
     source = KafkaOffsetSource(s.kafka_bootstrap, ledger, TOPIC_FEATURES)
     run_exactly_once(source, ledger, lambda raw, outbox: handle_message(raw, engine, outbox), producer, stop)
 
