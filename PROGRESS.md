@@ -7,6 +7,12 @@ Cloud agent finished T35-T50 on night/tasks-3 (T51-T56 are left to the local age
 Single source of truth for where the build is. Any agent (Claude Code, Jules) must read this first and update it before finishing.
 
 
+
+## 2026-12-12 — T54, T55 (local)
+- T54: `dashboard/e2e` Playwright test (own package; `RISKAURA_E2E=1 npx playwright test`): sign in, launch Velocity burst, live decisions appear on Transactions — passes in 28 s against Compose.
+- T55: Locust in the Compose network (`scripts/load.ps1`, `loadgen` service); ~200 req/s on one laptop, results and limits in README "Load test". Scoring made ~9x faster (cached SHAP explainer, direct booster calls, tree-walk Isolation Forest). 6 gateway/scoring workers.
+- CORS added to every service (the dashboard's browser calls were blocked before). Vitest no longer picks up the Playwright folder.
+
 ## 2026-12-12 — T35 concept-drift injector (cloud)
 - `simulator/drift.py` `apply_fraud_drift`: fraud rows drift with probability = strength across amount mix, hour (+8 h max, same day), APP->INTENT channel and payee = aged mule (>=120 days). Wired into `Simulator.day`/`inject`; `SimConfig.drift_rate` + CLI `--drift-rate`. Tests: `tests/test_sim_drift.py` (PSI of amount/hour rises with strength).
 
