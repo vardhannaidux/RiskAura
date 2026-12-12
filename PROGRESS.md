@@ -47,6 +47,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T47 DVC pipeline (cloud)
 - `dvc.yaml` (simulate -> features -> train -> evaluate) + `params.yaml`; stage commands in `ml/pipeline.py` (features/train/evaluate) and `simulator.cli generate`. DVC itself is not installed here, so `dvc repro` was not run; the test checks the stage wiring (modules, flags, params, deps) and runs the stage functions on a tiny simulation. README section added; generated models/metrics ignored in .gitignore.
 
+## 2026-12-12 — T48 PyFlink velocity job (cloud, optional)
+- `streaming/velocity.py`: pure-Python event-time velocity windows (1m/10m/1h/24h, payer-scoped, watermark = max event time - 30 s, late events dropped and counted, state evicted past 24 h). Same definition as the Redis online store; a test checks parity with `OnlineFeatureStore` on a random in-order stream. `streaming/flink_velocity.py`: thin PyFlink wrapper (keyed process function, bounded out-of-orderness watermarks), imports pyflink lazily, marked no-cover; pyflink is not installed here, so the job itself was not run.
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:

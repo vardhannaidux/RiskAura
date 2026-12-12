@@ -60,7 +60,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["simulator*", "services*", "ml*"]
+include = ["simulator*", "services*", "ml*", "streaming*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
