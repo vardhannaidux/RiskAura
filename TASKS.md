@@ -111,3 +111,7 @@ Spec feature numbers in brackets. Every task: unit tests that run without Docker
 - [~] local (started 13:09) **T55 — Locust load test** (`load/locustfile.py`, `scripts/load.ps1`): 100/500/1000 TPS against `/v1/score` and `/v1/transactions`; record p50/p99 and throughput in `docs/evaluation.md` and README.
 - [x] **T56 — Chaos tests** [60] (`tests/chaos/`, `scripts/chaos.ps1`): stop Kafka, scoring models, Redis in turn and show safe degradation (rules-only + degraded flag, Postgres fallback, resume from committed offsets without duplicates, DLQ keeps pipeline running); attack API added to Compose. Results table in README.
 
+## Phase 8 — Remaining failure scenarios (cloud takes these; local finishes T54-T55)
+
+- [ ] **T57 — Redis-down feature fallback** [spec failure table]: when Redis is unreachable the feature service computes features from PostgreSQL (recent transactions per payer/payee/device, same definitions as `services/feature/features.py`), marks the record `features_source: "postgres"`, and a `FeatureStoreFallback` Prometheus alert fires. Parity test: Redis path and Postgres path give the same features on the same history (SQLite or fake session in tests).
+- [ ] **T58 — 5x traffic spike / autoscaling** [spec failure table]: Kubernetes HPA for scoring and feature on CPU plus Kafka consumer lag (KEDA ScaledObject manifest, optional), `docs/scaling.md` with the plan and how to demo it on kind, and a Locust `spike` shape in `load/` (steady then 5x for 2 min). Tests check manifests parse and reference real deployments.
