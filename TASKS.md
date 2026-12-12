@@ -60,7 +60,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 ## Phase 5+ (later)
 
 - [x] **T14 — Case service** (`services/case/`): queue API, label endpoint → `labels` topic, audit log writes, active-learning priority = closeness of score to threshold.
-- [ ] **T15 — Realtime service** (`services/realtime/`): WebSocket fan-out of `txn.decision` and `alerts`.
+- [~] night/tasks-1 (run started 05:07 UTC) **T15 — Realtime service** (`services/realtime/`): WebSocket fan-out of `txn.decision` and `alerts`.
 - [ ] **T16 — Attack-control API** (simulator feature 4): FastAPI endpoint `POST /v1/attacks/{scenario}` that calls `Simulator.inject` and produces to `txn.raw`.
 - [ ] **T17 — Airflow DAG** (`airflow/dags/retrain.py`): build features → train → evaluate vs champion → register if better.
 - [ ] **T18 — Dashboard scaffold** (`dashboard/`): Vite + React + TS + Tailwind + shadcn/ui, five routed pages with placeholder data, Mapbox token from `VITE_MAPBOX_TOKEN`.
