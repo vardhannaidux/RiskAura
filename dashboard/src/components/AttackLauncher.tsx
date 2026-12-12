@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ApiError, ATTACK_API_URL, getToken, login } from "@/lib/api";
+import { SignIn } from "@/components/SignIn";
+import { ApiError, ATTACK_API_URL, getToken } from "@/lib/api";
 import { type AttackResult, KNOWN_SCENARIOS, label, launchAttack, listAttacks, MAX_COUNT } from "@/lib/attacks";
 
 type Status =
@@ -16,8 +17,6 @@ export function AttackLauncher({ compact = false }: { compact?: boolean }) {
   const [count, setCount] = useState(1);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [authed, setAuthed] = useState(Boolean(getToken()));
-  const [user, setUser] = useState("");
-  const [pass, setPass] = useState("");
 
   useEffect(() => {
     if (!authed) return;
@@ -44,29 +43,10 @@ export function AttackLauncher({ compact = false }: { compact?: boolean }) {
     }
   }
 
-  async function signIn(ev: React.FormEvent) {
-    ev.preventDefault();
-    try {
-      await login(ATTACK_API_URL, user, pass);
-      setPass("");
-      setAuthed(true);
-      setStatus({ kind: "idle" });
-    } catch (e) {
-      setStatus({ kind: "error", message: e instanceof Error ? e.message : String(e) });
-    }
-  }
-
   if (!authed) {
     return (
-      <form onSubmit={signIn} className="flex flex-wrap items-end gap-2" aria-label="Sign in to launch attacks">
-        <input aria-label="Username" className="rounded-md border border-border bg-transparent px-2 py-1 text-sm"
-          placeholder="analyst username" value={user} onChange={(e) => setUser(e.target.value)} />
-        <input aria-label="Password" type="password"
-          className="rounded-md border border-border bg-transparent px-2 py-1 text-sm"
-          placeholder="password" value={pass} onChange={(e) => setPass(e.target.value)} />
-        <Button type="submit" size="sm">Sign in</Button>
-        {status.kind === "error" && <p role="alert" className="w-full text-sm text-red-500">{status.message}</p>}
-      </form>
+      <SignIn base={ATTACK_API_URL} hint="Analyst sign-in needed to launch attacks."
+        onSignedIn={() => { setAuthed(true); setStatus({ kind: "idle" }); }} />
     );
   }
 
