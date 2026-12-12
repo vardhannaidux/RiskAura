@@ -1,4 +1,4 @@
-Phase 6 DONE (T23-T34; cloud: T23-T28, local: T29-T34). Smoke test: 100/100 txns gateway -> feature -> scoring -> txn.decision on Compose.
+Phase 7 (T35-T56) queued on night/tasks-3: remaining spec features. Phase 6 done.
 
 # Progress
 
