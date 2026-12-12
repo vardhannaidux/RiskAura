@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from services.common import metrics as M
 from services.common import tracing
 from services.common.events import TOPIC_DLQ, TOPIC_FEATURES, TOPIC_RAW, EventProducer
+from services.common.kafka_commit import commit_with_retry
 from services.common.models import Transaction
 from services.feature.features import OnlineFeatureStore
 
@@ -103,7 +104,7 @@ def run(consumer: Consumer, processor: FeatureProcessor, stop: threading.Event,
             if outcome is None:  # shutting down mid-retry: leave the offset uncommitted
                 break
             processor.producer.flush()
-            consumer.commit(message=msg, asynchronous=False)
+            commit_with_retry(lambda m=msg: consumer.commit(message=m, asynchronous=False), stop)
             counts[outcome] += 1
     finally:
         processor.producer.flush()

@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from services.case.main import CaseRepository, DecisionIn, open_case
 from services.common.events import TOPIC_DECISION
+from services.common.kafka_commit import commit_with_retry
 from services.common.logging import setup_logging
 from services.common.models import Decision
 
@@ -51,7 +52,7 @@ async def run_decision_consumer(source: Source, repo: CaseRepository, stop: asyn
             if raw is None:
                 continue
             await handle_decision(raw, repo)
-            await asyncio.to_thread(source.commit)
+            await asyncio.to_thread(commit_with_retry, source.commit)
             handled += 1
     finally:
         source.close()

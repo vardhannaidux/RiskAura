@@ -4,10 +4,14 @@ param([switch]$Down)
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 # schema-registry (1.4 GB image) is skipped: the services exchange JSON over Kafka directly
-$svc = "kafka", "kafka-init", "postgres", "redis", "gateway", "feature", "scoring", "case", "realtime"
+$svc = "kafka", "kafka-init", "postgres", "redis", "gateway", "feature", "scoring", "case", "realtime", "attack"
+if (-not (Test-Path models\gbm.joblib)) {
+    & .\.venv\Scripts\python.exe -m ml.export_models --out models
+    if ($LASTEXITCODE -ne 0) { throw "model export failed" }
+}
 # Build one service image first so the other four reuse its dependency layer; retry for flaky networks.
 foreach ($try in 1..3) {
-    docker compose --profile services build gateway
+    docker compose --profile services build gateway scoring
     if ($LASTEXITCODE -eq 0) { break }
     if ($try -eq 3) { throw "image build failed" }
     Start-Sleep -Seconds 10

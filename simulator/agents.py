@@ -70,6 +70,10 @@ class Population:
                 continue
             rows = members
             contacts[rows, : N_CONTACTS // 2] = rng.choice(members, size=(len(rows), N_CONTACTS // 2))
+        # Nobody is their own contact (a self-payment fails Transaction validation). Deterministic fix,
+        # no extra random draws, so every other value in a seeded run stays the same.
+        own = contacts == np.arange(n)[:, None]
+        contacts[own] = (np.nonzero(own)[0] + 1) % n
 
         # ---------------- merchants ----------------
         m = cfg.merchants

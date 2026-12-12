@@ -19,11 +19,13 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from services.common import metrics as M
 from services.common import tracing
 from services.common.events import TOPIC_DECISION, TOPIC_DLQ, TOPIC_FEATURES, EventProducer
+from services.common.kafka_commit import commit_with_retry
 from services.common.logging import log_event, setup_logging
 from services.common.models import Transaction
 from services.common.settings import get_settings
@@ -73,7 +75,8 @@ def load_layers(model_dir: str | Path | None) -> Layers:
         if attr == "gbm":
             layers.gbm, layers.gbm_features = obj, feats
             from ml.explain import reason_codes
-            layers.reasons = lambda model, X: reason_codes(model, X)
+            # SHAP needs the tree model itself, not the isotonic-calibration wrapper around it
+            layers.reasons = lambda model, X: reason_codes(getattr(model, "model", model), X)
         elif attr == "challenger":
             layers.challenger, layers.challenger_features = obj, feats
         else:
@@ -129,15 +132,26 @@ def _score_and_publish(txn: dict[str, Any], feats: dict[str, float], engine: Sco
 
 def run_consumer(source: MessageSource, engine: ScoringEngine, producer: EventProducer,
                  stop: threading.Event, poll_timeout: float = 0.5) -> int:
-    """Consume until ``stop`` is set. Returns the number of records handled."""
+    """Consume until ``stop`` is set. Returns the number of records handled.
+
+    Never dies on an infrastructure error (broker restart, coordinator move): it logs, backs off and keeps
+    polling. The decision is flushed before its offset is committed, so a crash can only cause redelivery.
+    """
     handled = 0
     try:
         while not stop.is_set():
-            raw = source.poll(poll_timeout)
-            if raw is None:
+            try:
+                raw = source.poll(poll_timeout)
+                if raw is None:
+                    continue
+                handle_message(raw, engine, producer, headers=getattr(source, "last_headers", None))
+                producer.flush()
+            except Exception:
+                log.exception("consumer loop error; backing off")
+                M.DLQ.labels(SERVICE, "CONSUMER_ERROR").inc()
+                stop.wait(1.0)
                 continue
-            handle_message(raw, engine, producer, headers=getattr(source, "last_headers", None))
-            source.commit()
+            commit_with_retry(source.commit, stop)
             handled += 1
     finally:
         producer.flush()
@@ -220,9 +234,10 @@ def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventP
             worker.start()
         elif consumer_enabled:
             source = KafkaSource(s.kafka_bootstrap)
-            worker = threading.Thread(target=run_consumer, daemon=True,
+            worker = threading.Thread(target=run_consumer, daemon=True, name="scoring-consumer",
                                       args=(source, state["engine"], state["producer"], stop))
             worker.start()
+        state["worker"] = worker
         try:
             yield
         finally:
@@ -231,11 +246,18 @@ def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventP
                 worker.join(timeout=5)
 
     app = FastAPI(title="RiskAura scoring", lifespan=lifespan)
+    app.state.runtime = state   # engine, producer, consumer thread (read by tests and /healthz)
 
     @app.get("/healthz")
-    def healthz() -> dict:
+    def healthz():
         eng = state.get("engine")
-        return {"status": "ok", "layers": eng.available_layers if eng else []}
+        worker = state.get("worker")
+        body = {"status": "ok", "layers": eng.available_layers if eng else [],
+                "consumer": None if worker is None else worker.is_alive()}
+        if worker is not None and not worker.is_alive():
+            # The Kafka loop died: report unhealthy so Docker/Kubernetes restarts the container.
+            return JSONResponse({**body, "status": "consumer stopped"}, status_code=503)
+        return body
 
     @app.post("/v1/score")
     async def score(request: Request) -> dict:

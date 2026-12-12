@@ -55,6 +55,12 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T49 investigation API (cloud)
 - `GET /v1/accounts/{id}` (viewer+) in `services/case/investigation.py`: timeline (newest first, with decisions), devices with other accounts seen on them, linked-accounts subgraph within 2 hops (money edges and shared-device edges, breadth-first, frontier capped at 50 accounts per hop), latest decision's reason codes. Non-admin roles get VPAs, IPs and device ids masked (`services/common/pii.mask_identifier` added). Sources: in-memory (default) and `SqlInvestigationSource` over `transactions`/`decisions` (run in a thread). Tests in `tests/test_investigation.py`.
 
+## 2026-12-12 — T56 chaos tests (local)
+- `tests/chaos/` + `scripts/chaos.ps1`: malformed event, scoring down, Redis down, Kafka restart; 4/4 pass, nothing lost or double-scored (README "Failure testing").
+- Fixed: scoring consumer died on commit errors during a broker restart (`services/common/kafka_commit.py` retries; scoring `/healthz` 503 when the consumer stops; decisions flushed before commit); gateway answers 503 + Retry-After when Redis or the Kafka queue is down.
+- Scoring container now loads real models: `python -m ml.export_models --out models` (GBM picked by validation PR-AUC: XGBoost 0.68 vs LightGBM 0.02), `serving` extra pinned to training versions, `./models` mounted read-only. SHAP reason codes now use the tree model inside the calibration wrapper.
+- Simulator no longer emits self-payments (contacts excluded the payer). Attack API added to Compose (:8006).
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:

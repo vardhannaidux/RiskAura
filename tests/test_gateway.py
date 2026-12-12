@@ -94,3 +94,41 @@ def test_rate_limit():
 def test_ops_endpoints(path):
     c, _, _ = make()
     assert c.get(path).status_code == 200
+
+
+class _DownRedis:
+    """Every call fails the way redis-py does when the server is unreachable."""
+
+    def __getattr__(self, name):
+        async def fail(*a, **k):
+            import redis.exceptions
+            raise redis.exceptions.ConnectionError("connection refused")
+        return fail
+
+
+@pytest.mark.parametrize("path", ["/v1/transactions", "/v1/score"])
+def test_redis_down_returns_503_and_nothing_is_produced(path):
+    prod = InMemoryProducer()
+    users = InMemoryUserStore()
+    users.add("ana", "pw-ana-123", "analyst")
+    c = TestClient(create_app(producer=prod, redis=_DownRedis(), users=users), raise_server_exceptions=False)
+    tok = c.post("/v1/auth/login", json={"username": "ana", "password": "pw-ana-123"}).json()["access_token"]
+    r = c.post(path, json=good_txn(), headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 503 and r.headers["Retry-After"] == "2"
+    assert prod.on(TOPIC_RAW) == []
+
+
+def test_kafka_queue_full_returns_503():
+    class FullProducer(InMemoryProducer):
+        def produce(self, topic, key, value):
+            raise BufferError("Local: Queue full")
+
+    users = InMemoryUserStore()
+    users.add("ana", "pw-ana-123", "analyst")
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    c = TestClient(create_app(producer=FullProducer(), redis=redis, users=users), raise_server_exceptions=False)
+    tok = c.post("/v1/auth/login", json={"username": "ana", "password": "pw-ana-123"}).json()["access_token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    assert c.post("/v1/transactions", json=good_txn(), headers=h).status_code == 503
+    # the idempotency claim was released, so a retry is not reported as a duplicate
+    assert c.post("/v1/transactions", json=good_txn(), headers=h).status_code == 503

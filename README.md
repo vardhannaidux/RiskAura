@@ -106,3 +106,23 @@ dvc exp run -S train.trees=400  # try a parameter change as an experiment
 
 Without DVC, run the same commands by hand in the order above. `tests/test_dvc_pipeline.py` checks that
 every stage references real modules and flags, and runs the stage functions end to end on a tiny simulation.
+
+## Failure testing (chaos)
+
+`scripts/chaos.ps1` brings up Compose (core + services, models from `python -m ml.export_models`), runs the
+smoke test, then breaks one dependency at a time (`tests/chaos/`, skipped unless `RISKAURA_CHAOS=1`).
+Measured on a 16 GB laptop, 2026-12-12; all 4 pass.
+
+| Failure | What happened |
+|---|---|
+| Malformed event on `txn.raw` | Sent to `txn.dlq`; the next 20 valid transactions were scored exactly once |
+| Scoring service stopped | `POST /v1/score` answered REVIEW with `degraded: true` and `SCORING_UNAVAILABLE`; 30 transactions queued in Kafka were scored exactly once after restart |
+| Redis stopped | Gateway answered 503 + `Retry-After` (nothing accepted, safe to retry); 20 transactions streamed in meanwhile were held by the feature service and scored exactly once when Redis returned |
+| Kafka broker restarted | 60 transactions (30 before, 30 during/after) scored exactly once; consumers resumed from committed offsets |
+
+Bugs these tests found and fixed: the scoring consumer thread died on a `NOT_COORDINATOR` commit error
+during the broker restart while `/healthz` still said ok (commits now retry; `/healthz` returns 503 if the
+consumer stops); the scoring container shipped with no models, so every decision was rules-less;
+SHAP reason codes failed on the calibrated model wrapper; the simulator could emit self-payments.
+Not yet covered from the spec: computing features from PostgreSQL while Redis is down (today the
+pipeline waits for Redis instead), and the 5x traffic spike / autoscaling scenario.

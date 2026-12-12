@@ -83,6 +83,9 @@ def test_async_path_produces_a_decision_for_every_transaction(token, txns):
     assert not missing, f"{len(missing)}/{N} transactions got no decision within {TIMEOUT_S}s"
     for d in got.values():
         assert d["decision"] in {"APPROVE", "REVIEW", "DECLINE"} and 0 <= d["risk_score"] <= 1
+    # models from ./models are loaded (python -m ml.export_models), so decisions are not rules-only
+    live = [d for d in got.values() if {"gbm", "anomaly"} <= set(d["layer_scores"]) and not d["degraded"]]
+    assert len(live) == len(got), f"{len(got) - len(live)} decisions ran without the model layers"
 
 
 def test_sync_score_path(token, txns):

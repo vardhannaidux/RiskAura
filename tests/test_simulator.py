@@ -41,3 +41,13 @@ def test_drift_lowers_fraud_amounts():
     drifted = Simulator(cfg).inject("sim_swap_takeover", day_idx=5, count=30)
     base = Simulator(SimConfig(n_users=2_000, seed=3)).inject("sim_swap_takeover", count=30)
     assert drifted["amount"].mean() < base["amount"].mean()
+
+
+def test_no_self_payments_across_seeds():
+    """Regression: contacts could include the payer, producing payer == payee P2P rows."""
+    from simulator.config import SimConfig as _Cfg
+    from simulator.engine import Simulator as _Sim
+
+    for seed in (25, 26, 29, 33):
+        df = _Sim(_Cfg(n_users=2_000, days=1, seed=seed)).day(0)
+        assert not (df["payer_id"] == df["payee_id"]).any(), seed

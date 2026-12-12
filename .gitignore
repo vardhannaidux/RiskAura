@@ -55,3 +55,6 @@ reports/benchmarks/
 /data/models/
 reports/train/
 reports/eval/metrics.json
+
+# exported model artifacts (python -m ml.export_models)
+models/

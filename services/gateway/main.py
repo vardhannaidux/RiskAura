@@ -38,6 +38,22 @@ class LoginRequest(BaseModel):
     password: str
 
 
+def _dependency_errors() -> tuple[type[Exception], ...]:
+    """Infrastructure errors that mean "retry later" rather than a server bug."""
+    errs: list[type[Exception]] = [BufferError]          # local Kafka producer queue full (broker down)
+    try:
+        from redis.exceptions import RedisError
+        errs.append(RedisError)
+    except ImportError:  # pragma: no cover
+        pass
+    try:
+        from confluent_kafka import KafkaException
+        errs.append(KafkaException)
+    except ImportError:  # pragma: no cover
+        pass
+    return tuple(errs)
+
+
 def http_scorer(base_url: str, timeout_ms: int) -> Scorer:
     client = httpx.AsyncClient(base_url=base_url, timeout=timeout_ms / 1000)
 
@@ -71,6 +87,17 @@ def create_app(producer: EventProducer | None = None, redis=None, scorer: Scorer
                                                                     s.rate_limit_burst))
     app = FastAPI(title="Risk Aura gateway", version="0.1.0", lifespan=lifespan)
     M.mount_metrics(app)
+
+    async def dependency_down(request: Request, exc: Exception) -> JSONResponse:
+        # Redis (idempotency) or the Kafka producer queue is unavailable. Nothing was accepted, so the
+        # client can safely retry the same txn_id: answer 503 + Retry-After instead of a bare 500.
+        log_event(log, "dependency unavailable", path=request.url.path, error=type(exc).__name__)
+        M.REQUESTS.labels(SERVICE, request.url.path, "503").inc()
+        return JSONResponse({"detail": "a dependency is unavailable, retry later",
+                             "dependency": type(exc).__name__}, status_code=503, headers={"Retry-After": "2"})
+
+    for exc_type in _dependency_errors():
+        app.add_exception_handler(exc_type, dependency_down)
 
     def guard() -> IdempotencyGuard:
         return IdempotencyGuard(state["redis"])

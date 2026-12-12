@@ -34,6 +34,16 @@ services = [
     "opentelemetry-exporter-otlp>=1.24",
     "opentelemetry-instrumentation-fastapi>=0.45b0",
 ]
+# What the scoring container needs to load models exported by ml/export_models.py (no torch).
+# Pickled models only load reliably with the same library versions they were trained with: keep these
+# pins in step with the training environment. xgboost-cpu skips the ~200 MB GPU (NCCL) wheel.
+serving = [
+    "scikit-learn==1.10.0",
+    "lightgbm==4.7.0",
+    "xgboost-cpu==3.4.1",
+    "shap==0.54.1",
+    "joblib>=1.3",
+]
 ml = [
     "scikit-learn>=1.4",
     "lightgbm>=4.3",
