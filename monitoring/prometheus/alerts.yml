@@ -1,3 +1,4 @@
+# Every alert has `summary` and `runbook` annotations; runbooks live in docs/runbook.md.
 groups:
   - name: riskaura-slo
     rules:
@@ -5,23 +6,82 @@ groups:
         expr: histogram_quantile(0.99, sum(rate(riskaura_decision_latency_seconds_bucket[5m])) by (le)) > 0.150
         for: 5m
         labels: { severity: page }
-        annotations: { summary: "Decision p99 latency above 150 ms for 5 minutes" }
+        annotations:
+          summary: "Decision p99 latency above 150 ms for 5 minutes"
+          runbook: "docs/runbook.md#scoringlatencyp99high"
 
       - alert: ScoringDegraded
-        expr: sum(rate(riskaura_decisions_total{degraded="true"}[5m])) > 0
+        expr: sum(rate(riskaura_decisions_total{component="scoring", degraded="true"}[5m])) > 0
         for: 1m
         labels: { severity: page }
-        annotations: { summary: "Scoring service is in rules-only fallback mode" }
+        annotations:
+          summary: "Scoring service is in rules-only fallback mode"
+          runbook: "docs/runbook.md#scoringdegraded"
 
       - alert: ReviewRateDoubled
-        expr: (sum(rate(riskaura_decisions_total{decision="review"}[1h])) / sum(rate(riskaura_decisions_total[1h])))
-              > 2 * (sum(rate(riskaura_decisions_total{decision="review"}[1d] offset 1d)) / sum(rate(riskaura_decisions_total[1d] offset 1d)))
+        expr: |
+          (sum(rate(riskaura_decisions_total{component="scoring", decision="REVIEW"}[1h]))
+            / sum(rate(riskaura_decisions_total{component="scoring"}[1h])))
+          > 2 * (sum(rate(riskaura_decisions_total{component="scoring", decision="REVIEW"}[1d] offset 1d))
+            / sum(rate(riskaura_decisions_total{component="scoring"}[1d] offset 1d)))
         for: 15m
         labels: { severity: ticket }
-        annotations: { summary: "Review rate has doubled compared with yesterday" }
+        annotations:
+          summary: "Review rate has doubled compared with yesterday"
+          runbook: "docs/runbook.md#reviewratedoubled"
 
+  - name: riskaura-errors
+    rules:
+      - alert: ServiceDown
+        expr: up{job="riskaura-services"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.component }} is not answering /metrics"
+          runbook: "docs/runbook.md#servicedown"
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (component) (rate(riskaura_http_requests_total{status=~"5.."}[5m]))
+            / sum by (component) (rate(riskaura_http_requests_total[5m])) > 0.02
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.component }}: more than 2% of requests fail with 5xx"
+          runbook: "docs/runbook.md#higherrorrate"
+
+      - alert: DeadLetterSpike
+        expr: sum by (component, reason) (rate(riskaura_dlq_total[10m])) * 60 > 5
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 5 events/min going to txn.dlq ({{ $labels.reason }})"
+          runbook: "docs/runbook.md#deadletterspike"
+
+      - alert: RateLimiting
+        expr: sum(rate(riskaura_rate_limited_total[5m])) > 1
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Gateway is rejecting requests with 429"
+          runbook: "docs/runbook.md#ratelimiting"
+
+  - name: riskaura-streaming
+    rules:
+      - alert: ConsumerLagHigh
+        expr: max by (component, topic) (riskaura_consumer_lag) > 10000
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.component }} is more than 10k messages behind on {{ $labels.topic }}"
+          runbook: "docs/runbook.md#consumerlaghigh"
+
+  - name: riskaura-models
+    rules:
       - alert: FeatureDriftPSI
         expr: max(riskaura_feature_psi) > 0.2
         for: 10m
         labels: { severity: ticket }
-        annotations: { summary: "PSI above 0.2 on a monitored feature" }
+        annotations:
+          summary: "PSI above 0.2 on a monitored feature"
+          runbook: "docs/runbook.md#featuredriftpsi"
