@@ -66,5 +66,5 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 - [x] **T18 — Dashboard scaffold** (`dashboard/`): Vite + React + TS + Tailwind + shadcn/ui, five routed pages with placeholder data, Mapbox token from `VITE_MAPBOX_TOKEN`.
 - [x] **T19 — Kubernetes manifests** (`infra/k8s/`) for kind, HPA on scoring.
 - [x] **T20 — Terraform** (`infra/terraform/`): one EC2 running Compose, S3 bucket, RDS free tier, billing alarm. **Do not apply.**
-- [~] night/tasks-1 (run started 05:16 UTC) **T21 — Threat model** (`docs/threat-model.md`).
+- [x] **T21 — Threat model** (`docs/threat-model.md`).
 - [ ] **T22 — GitHub Actions CI**: ruff, pytest, docker build.
