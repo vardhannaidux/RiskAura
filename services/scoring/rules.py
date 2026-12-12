@@ -9,8 +9,9 @@ Expressions are validated when loaded, so a bad edit is rejected instead of fail
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 COMPARATORS = {
     "gt": lambda a, b: a > b,
@@ -62,7 +63,7 @@ class Rule:
     enabled: bool = True
 
     @classmethod
-    def from_row(cls, row: dict, known_features: set[str] | None = None) -> "Rule":
+    def from_row(cls, row: dict, known_features: set[str] | None = None) -> Rule:
         validate_expression(row["expression"], known_features)
         if row["action"] not in ACTIONS:
             raise RuleError(f"bad action {row['action']!r}")

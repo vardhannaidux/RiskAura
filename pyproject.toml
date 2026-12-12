@@ -61,3 +61,6 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 110
+
+[tool.ruff.lint]
+ignore = ["B008", "PERF102"]

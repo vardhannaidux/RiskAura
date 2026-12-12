@@ -27,3 +27,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - All work lives on D: (`D:\Risk Aura`). Do not create files on C:.
 - Docker Desktop disk image must be moved to D: before running the stack.
 - Use Python 3.12 for the services (PyTorch Geometric / Airflow do not support 3.14 yet).
+- T06 done: ml/features_offline.py (pandas, point-in-time) + online/offline parity test on simulated data. Decision: added ruff ignore B008/PERF102 in pyproject (FastAPI Depends idiom) and autofixed import style.

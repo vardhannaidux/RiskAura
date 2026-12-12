@@ -1,9 +1,9 @@
 """Runs the simulator day by day and writes Parquet output."""
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
-from typing import Iterator
 
 import numpy as np
 import pandas as pd

@@ -30,7 +30,7 @@ class Population:
         return len(self.users)
 
     @classmethod
-    def build(cls, cfg: SimConfig, rng: np.random.Generator) -> "Population":
+    def build(cls, cfg: SimConfig, rng: np.random.Generator) -> Population:
         city_w = np.array([c[3] for c in CITIES])
         city_w = city_w / city_w.sum()
         city_lat = np.array([c[1] for c in CITIES])

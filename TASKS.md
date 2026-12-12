@@ -31,7 +31,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 - [x] **T05 — Online feature functions** (`services/feature/features.py`)
   Pure functions over a `FeatureStore` interface (Redis in prod, dict in tests): velocity count+amount per payer for 1m/10m/1h/24h (Redis sorted sets keyed `vel:{payer}`), EWMA profile (amount, hour), device features (new device, accounts per device, device change before large amount), location (haversine distance from last txn, travel speed km/h), payee features (first-time payee, payee account age, payee fan-in 24h). Must only use data **at or before** the event time (test for leakage).
 
-- [~] night/tasks-1 (run started 04:53 UTC) **T06 — Offline feature builder** (`ml/features_offline.py`)
+- [x] **T06 — Offline feature builder** (`ml/features_offline.py`)
   Build the same features in pandas from simulator Parquet for training, point-in-time correct. Test: for a small simulated day, online (T05 with a dict store, replayed in order) and offline features are equal (training-serving skew check, feature 20).
 
 ## Phase 4 — Detection
