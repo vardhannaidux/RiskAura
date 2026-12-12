@@ -25,6 +25,7 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - 2026-12-11 — T01-T05, T07: shared settings/logging/PII masking, Pydantic models matched to Avro, JWT+RBAC, gateway service, Redis online features, rules engine. 60 tests pass (Python 3.12.10 venv). Next: scoring service + feature consumer, then Docker integration once Docker data is on D:.
 - 2026-12-12 (cloud) — T23: scoring service `services/scoring/{engine,main}.py`: rules+GBM+anomaly layers, missing/failing layer skipped (degraded), POST /v1/score (sync, read-only Redis features), `txn.features` consumer -> `txn.decision` with bad records to `txn.dlq`. Message format `{"txn": {...}, "features": {...}}`. Models from `MODEL_DIR` (`gbm.joblib`, `anomaly.joblib`, `rules.json`); no auth on /v1/score (internal only). 18 tests. Left out: GNN layer (needs graph state), T28 challenger.
 - 2026-12-12 (cloud) — T25: `services/case/repo_pg.py` SQLAlchemy async repo on the db/init tables (cases joined to decisions; audit insert-only), `services/case/consumer.py` txn.decision consumer (persists decisions, opens REVIEW cases, idempotent). Case repo API is now async (InMemory too). 8 new tests on aiosqlite. Left out: labels table write (label flow still via Kafka `labels`).
+- 2026-12-12 (cloud) — T26: `ml/registry_mlflow.py` MlflowRegistry (champion/challenger aliases, `promote_challenger`, metrics on each version's run). Uses a SQLite-backed MLflow in a tmp dir, not the file store: MLflow 3 refuses the file store by default. 6 tests.
 
 ## Environment notes
 

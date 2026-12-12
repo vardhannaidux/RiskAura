@@ -1,0 +1,111 @@
+"""MLflow implementation of ``ml.retrain.ModelRegistry`` with ``champion`` and ``challenger`` aliases.
+
+Each registered version is a model artifact (joblib of ``CalibratedGBM``) logged on its own MLflow run,
+so metrics stay attached to the exact model. Promotion moves the ``champion`` alias; a challenger is
+registered with the ``challenger`` alias and never serves decisions (see the shadow deployment, T28).
+
+Backend: a SQLite tracking/registry DB plus a local artifact directory. The filesystem store is
+deprecated in MLflow 3 and refuses to start by default.
+"""
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from mlflow.exceptions import MlflowException
+from mlflow.tracking import MlflowClient
+
+from ml.train_gbm import CalibratedGBM
+
+MODEL_NAME = "riskaura-gbm"
+CHAMPION = "champion"
+CHALLENGER = "challenger"
+MODEL_FILE = "model.joblib"
+EXPERIMENT = "riskaura-retrain"
+
+
+class MlflowRegistry:
+    def __init__(self, tracking_uri: str, artifact_root: str | Path, model_name: str = MODEL_NAME,
+                 experiment: str = EXPERIMENT):
+        self.client = MlflowClient(tracking_uri=tracking_uri, registry_uri=tracking_uri)
+        self.name = model_name
+        exp = self.client.get_experiment_by_name(experiment)
+        self.experiment_id = exp.experiment_id if exp else self.client.create_experiment(
+            experiment, artifact_location=Path(artifact_root).resolve().as_uri())
+        try:
+            self.client.create_registered_model(self.name)
+        except MlflowException:
+            pass  # already exists
+
+    # ---------- reads ----------
+    def champion(self) -> tuple[CalibratedGBM, dict[str, float]] | None:
+        mv = self._alias(CHAMPION)
+        if mv is None:
+            return None
+        return self._load(mv.run_id), self._metrics(mv.run_id)
+
+    def challenger(self) -> tuple[CalibratedGBM, dict[str, float], str] | None:
+        mv = self._alias(CHALLENGER)
+        if mv is None:
+            return None
+        return self._load(mv.run_id), self._metrics(mv.run_id), str(mv.version)
+
+    # ---------- writes ----------
+    def register(self, model: CalibratedGBM, metrics: dict[str, float], meta: dict[str, Any]) -> str:
+        """Create a new version and make it champion (used by ``promote_if_better``)."""
+        version = self._create_version(model, metrics, meta)
+        self.client.set_registered_model_alias(self.name, CHAMPION, version)
+        ch = self._alias(CHALLENGER)
+        if ch is not None and ch.version == version:
+            self.client.delete_registered_model_alias(self.name, CHALLENGER)
+        return version
+
+    def promote_challenger(self) -> str | None:
+        """Make the current challenger the champion. Returns the promoted version, or None if none."""
+        ch = self._alias(CHALLENGER)
+        if ch is None:
+            return None
+        self.client.set_registered_model_alias(self.name, CHAMPION, ch.version)
+        self.client.delete_registered_model_alias(self.name, CHALLENGER)
+        return str(ch.version)
+
+    def register_challenger(self, model: CalibratedGBM, metrics: dict[str, float], meta: dict[str, Any]) -> str:
+        version = self._create_version(model, metrics, meta)
+        self.client.set_registered_model_alias(self.name, CHALLENGER, version)
+        return version
+
+    # ---------- helpers ----------
+    def _alias(self, alias: str):
+        try:
+            return self.client.get_model_version_by_alias(self.name, alias)
+        except MlflowException:
+            return None
+
+    def _metrics(self, run_id: str) -> dict[str, float]:
+        return {k: float(v) for k, v in self.client.get_run(run_id).data.metrics.items()}
+
+    def _load(self, run_id: str) -> CalibratedGBM:
+        import joblib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.client.download_artifacts(run_id, MODEL_FILE, tmp)
+            return joblib.load(path)
+
+    def _create_version(self, model: CalibratedGBM, metrics: dict[str, float], meta: dict[str, Any]) -> str:
+        import joblib
+
+        run = self.client.create_run(self.experiment_id)
+        run_id = run.info.run_id
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / MODEL_FILE
+            joblib.dump(model, local)
+            self.client.log_artifact(run_id, str(local))
+        for k, v in metrics.items():
+            self.client.log_metric(run_id, k, float(v))
+        self.client.set_tag(run_id, "meta", json.dumps(meta, default=str))
+        self.client.set_terminated(run_id)
+        mv = self.client.create_model_version(self.name, source=f"{run.info.artifact_uri}/{MODEL_FILE}",
+                                              run_id=run_id)
+        return str(mv.version)
