@@ -52,44 +52,53 @@ class Case:
 
 
 class CaseRepository(Protocol):
-    def add(self, case: Case) -> bool: ...
-    def get(self, case_id: str) -> Case | None: ...
-    def list(self, status: str | None, limit: int) -> list[Case]: ...
-    def save(self, case: Case) -> None: ...
-    def audit(self, actor: str, action: str, entity_type: str, entity_id: str, details: dict[str, Any]) -> None: ...
-    def audit_entries(self, limit: int) -> list[dict[str, Any]]: ...
+    """Async storage: in-memory for tests, ``repo_pg.PgCaseRepository`` for Postgres."""
+
+    async def record_decision(self, decision: dict[str, Any]) -> None: ...
+    async def add(self, case: Case) -> bool: ...
+    async def get(self, case_id: str) -> Case | None: ...
+    async def list(self, status: str | None, limit: int) -> list[Case]: ...
+    async def save(self, case: Case) -> None: ...
+    async def audit(self, actor: str, action: str, entity_type: str, entity_id: str,
+                    details: dict[str, Any]) -> None: ...
+    async def audit_entries(self, limit: int) -> list[dict[str, Any]]: ...
 
 
 class InMemoryCaseRepository:
     def __init__(self) -> None:
         self._cases: dict[str, Case] = {}
         self._audit: list[dict[str, Any]] = []
+        self._decisions: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
 
-    def add(self, case: Case) -> bool:
+    async def record_decision(self, decision: dict[str, Any]) -> None:
+        self._decisions.setdefault(decision["txn_id"], dict(decision))
+
+    async def add(self, case: Case) -> bool:
         with self._lock:
             if case.case_id in self._cases:
                 return False
             self._cases[case.case_id] = case
             return True
 
-    def get(self, case_id: str) -> Case | None:
+    async def get(self, case_id: str) -> Case | None:
         return self._cases.get(case_id)
 
-    def list(self, status: str | None, limit: int) -> list[Case]:
+    async def list(self, status: str | None, limit: int) -> list[Case]:
         rows = [c for c in self._cases.values() if status is None or c.status == status]
         return sorted(rows, key=lambda c: (-c.priority, c.created_at))[:limit]
 
-    def save(self, case: Case) -> None:
+    async def save(self, case: Case) -> None:
         self._cases[case.case_id] = case
 
-    def audit(self, actor: str, action: str, entity_type: str, entity_id: str, details: dict[str, Any]) -> None:
+    async def audit(self, actor: str, action: str, entity_type: str, entity_id: str,
+                    details: dict[str, Any]) -> None:
         with self._lock:   # append-only: there is deliberately no update/delete method
             self._audit.append({"id": len(self._audit) + 1, "at": int(time.time() * 1000), "actor": actor,
                                 "action": action, "entity_type": entity_type, "entity_id": entity_id,
                                 "details": details})
 
-    def audit_entries(self, limit: int) -> list[dict[str, Any]]:
+    async def audit_entries(self, limit: int) -> list[dict[str, Any]]:
         return self._audit[-limit:][::-1]
 
 
@@ -112,15 +121,15 @@ class DecisionIn(BaseModel):
     reason_codes: list[str] = []
 
 
-def open_case(repo: CaseRepository, d: DecisionIn, actor: str = "system") -> Case | None:
+async def open_case(repo: CaseRepository, d: DecisionIn, actor: str = "system") -> Case | None:
     """Create a case for a REVIEW decision. Idempotent per txn (case_id = 'C-<txn_id>')."""
     if d.decision != "REVIEW":
         return None
     case = Case(case_id=f"C-{d.txn_id}", txn_id=d.txn_id, payer_id=d.payer_id, risk_score=d.risk_score,
                 decision=d.decision, reason_codes=d.reason_codes, priority=priority(d.risk_score))
-    if not repo.add(case):
-        return repo.get(case.case_id)
-    repo.audit(actor, "CASE_OPENED", "case", case.case_id, {"txn_id": d.txn_id, "priority": case.priority})
+    if not await repo.add(case):
+        return await repo.get(case.case_id)
+    await repo.audit(actor, "CASE_OPENED", "case", case.case_id, {"txn_id": d.txn_id, "priority": case.priority})
     return case
 
 
@@ -148,41 +157,41 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         return {"access_token": login(state["users"], req.username, req.password), "token_type": "bearer"}
 
     @app.post("/v1/cases", status_code=201)
-    def create_case(d: DecisionIn, p: Principal = Depends(require_role("admin"))) -> dict:
-        case = open_case(repo, d, p.username)
+    async def create_case(d: DecisionIn, p: Principal = Depends(require_role("admin"))) -> dict:
+        case = await open_case(repo, d, p.username)
         if case is None:
             raise HTTPException(422, "only REVIEW decisions open cases")
         return asdict(case)
 
     @app.get("/v1/cases")
-    def list_cases(status: str | None = "OPEN", limit: int = 50,
+    async def list_cases(status: str | None = "OPEN", limit: int = 50,
                    _: Principal = Depends(require_role("viewer"))) -> list[dict]:
         if status is not None and status not in ("OPEN", "IN_REVIEW", "CONFIRMED_FRAUD", "FALSE_POSITIVE"):
             raise HTTPException(422, "unknown status")
-        return [asdict(c) for c in repo.list(status, max(1, min(limit, 500)))]
+        return [asdict(c) for c in await repo.list(status, max(1, min(limit, 500)))]
 
     @app.get("/v1/cases/{case_id}")
-    def get_case(case_id: str, _: Principal = Depends(require_role("viewer"))) -> dict:
-        c = repo.get(case_id)
+    async def get_case(case_id: str, _: Principal = Depends(require_role("viewer"))) -> dict:
+        c = await repo.get(case_id)
         if c is None:
             raise HTTPException(404, "case not found")
         return asdict(c)
 
     @app.post("/v1/cases/{case_id}/assign")
-    def assign(case_id: str, p: Principal = Depends(require_role("analyst"))) -> dict:
-        c = repo.get(case_id)
+    async def assign(case_id: str, p: Principal = Depends(require_role("analyst"))) -> dict:
+        c = await repo.get(case_id)
         if c is None:
             raise HTTPException(404, "case not found")
         if c.status not in OPEN_STATUSES:
             raise HTTPException(409, "case already resolved")
         c.assigned_to, c.status = p.username, "IN_REVIEW"
-        repo.save(c)
-        repo.audit(p.username, "CASE_ASSIGNED", "case", case_id, {})
+        await repo.save(c)
+        await repo.audit(p.username, "CASE_ASSIGNED", "case", case_id, {})
         return asdict(c)
 
     @app.post("/v1/cases/{case_id}/label")
-    def label(case_id: str, req: LabelRequest, p: Principal = Depends(require_role("analyst"))) -> dict:
-        c = repo.get(case_id)
+    async def label(case_id: str, req: LabelRequest, p: Principal = Depends(require_role("analyst"))) -> dict:
+        c = await repo.get(case_id)
         if c is None:
             raise HTTPException(404, "case not found")
         if c.status not in OPEN_STATUSES:
@@ -193,14 +202,14 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         prod().produce(TOPIC_LABELS, c.txn_id, lab.model_dump(mode="json"))
         c.status = "CONFIRMED_FRAUD" if req.is_fraud else "FALSE_POSITIVE"
         c.resolved_at, c.notes = now, req.notes
-        repo.save(c)
-        repo.audit(p.username, "CASE_LABELLED", "case", case_id, {"is_fraud": req.is_fraud,
+        await repo.save(c)
+        await repo.audit(p.username, "CASE_LABELLED", "case", case_id, {"is_fraud": req.is_fraud,
                                                                    "fraud_type": req.fraud_type})
         return asdict(c)
 
     @app.get("/v1/audit")
-    def audit(limit: int = 100, _: Principal = Depends(require_role("admin"))) -> list[dict]:
-        return repo.audit_entries(max(1, min(limit, 1000)))
+    async def audit(limit: int = 100, _: Principal = Depends(require_role("admin"))) -> list[dict]:
+        return await repo.audit_entries(max(1, min(limit, 1000)))
 
     return app
 
