@@ -131,3 +131,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 
 ## 2026-12-12 — T51 animations + landing page (cloud)
 - Framer Motion entrance on alert list items (AlertList), AutoAnimate reflow on alert list and case queue, GSAP ScrollTrigger reveals on the new Overview page (route /overview, nav link). All durations 200 ms; prefers-reduced-motion disables tweens/transforms (tests stub matchMedia). Vitest: src/test/motion.test.tsx (6 tests). npm test + npm run build pass.
+- T52 done (cloud): Models page = PR curve (Recharts), confusion matrix, calibration (Recharts), PSI heatmap (ECharts), champion vs challenger, all from GET /v1/models/health (lib/modelHealth.ts, VITE_MODEL_API_URL, default :8002) with fallback to src/lib/model-health.sample.json. Sample curves/confusion/PSI/champion labels are illustrative (only PR-AUC numbers copied from results.json) and the page says so. Vitest: src/test/models.test.tsx (6 tests).

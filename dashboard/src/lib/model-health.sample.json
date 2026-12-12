@@ -1,0 +1,365 @@
+{
+ "sample": true,
+ "note": "Offline sample for the Models page. Only the layer and combined PR-AUC/test numbers are copied from reports/eval/results.json. PR curve, confusion matrix, calibration, PSI and the champion/challenger labels are illustrative until ml.evaluate and the drift job write real outputs.",
+ "available": true,
+ "drift_available": true,
+ "combined": {
+  "pr_auc": 0.6720871984452554,
+  "thresholds": {
+   "review": 0.27232821376420796,
+   "decline": 0.5623865100068096,
+   "cost": 377751.79
+  },
+  "test": {
+   "cost_inr": 495414.82,
+   "fraud_caught_pct": 0.964924838940587,
+   "fraud_amount_caught_pct": 0.9895212175161953,
+   "review_rate": 0.010213829906332798,
+   "decline_rate": 2.612232712617084e-05,
+   "false_decline_rate": 0.0
+  }
+ },
+ "layers": {
+  "rules": {
+   "pr_auc": 0.021165042302618644
+  },
+  "gbm_lightgbm": {
+   "pr_auc": 0.3549557622958762
+  },
+  "gbm_xgboost": {
+   "pr_auc": 0.9921946692858885
+  },
+  "gbm_catboost": {
+   "pr_auc": 0.9929159649959003
+  },
+  "isolation_forest": {
+   "pr_auc": 0.3599820711369007
+  },
+  "autoencoder": {
+   "pr_auc": 0.6882493475479705
+  }
+ },
+ "pr_curve": {
+  "precision": [
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   0.9731,
+   0.9388,
+   0.905,
+   0.8718,
+   0.8392,
+   0.8071,
+   0.7756,
+   0.7447,
+   0.7143,
+   0.6845,
+   0.6553,
+   0.6267,
+   0.5986,
+   0.571,
+   0.5441,
+   0.5177,
+   0.4919,
+   0.4667,
+   0.442,
+   0.4179,
+   0.3943,
+   0.3714,
+   0.349,
+   0.3272,
+   0.3059,
+   0.2852,
+   0.2651,
+   0.2455,
+   0.2265,
+   0.2081,
+   0.1903,
+   0.173,
+   0.1563,
+   0.1401,
+   0.1246,
+   0.1096,
+   0.0951,
+   0.0813,
+   0.068,
+   0.0552,
+   0.05,
+   0.05,
+   0.05,
+   0.05
+  ],
+  "recall": [
+   0.0,
+   0.0169,
+   0.0339,
+   0.0508,
+   0.0678,
+   0.0847,
+   0.1017,
+   0.1186,
+   0.1356,
+   0.1525,
+   0.1695,
+   0.1864,
+   0.2034,
+   0.2203,
+   0.2373,
+   0.2542,
+   0.2712,
+   0.2881,
+   0.3051,
+   0.322,
+   0.339,
+   0.3559,
+   0.3729,
+   0.3898,
+   0.4068,
+   0.4237,
+   0.4407,
+   0.4576,
+   0.4746,
+   0.4915,
+   0.5085,
+   0.5254,
+   0.5424,
+   0.5593,
+   0.5763,
+   0.5932,
+   0.6102,
+   0.6271,
+   0.6441,
+   0.661,
+   0.678,
+   0.6949,
+   0.7119,
+   0.7288,
+   0.7458,
+   0.7627,
+   0.7797,
+   0.7966,
+   0.8136,
+   0.8305,
+   0.8475,
+   0.8644,
+   0.8814,
+   0.8983,
+   0.9153,
+   0.9322,
+   0.9492,
+   0.9661,
+   0.9831,
+   1.0
+  ],
+  "threshold": [
+   1.0,
+   0.9831,
+   0.9661,
+   0.9492,
+   0.9322,
+   0.9153,
+   0.8983,
+   0.8814,
+   0.8644,
+   0.8475,
+   0.8305,
+   0.8136,
+   0.7966,
+   0.7797,
+   0.7627,
+   0.7458,
+   0.7288,
+   0.7119,
+   0.6949,
+   0.678,
+   0.661,
+   0.6441,
+   0.6271,
+   0.6102,
+   0.5932,
+   0.5763,
+   0.5593,
+   0.5424,
+   0.5254,
+   0.5085,
+   0.4915,
+   0.4746,
+   0.4576,
+   0.4407,
+   0.4237,
+   0.4068,
+   0.3898,
+   0.3729,
+   0.3559,
+   0.339,
+   0.322,
+   0.3051,
+   0.2881,
+   0.2712,
+   0.2542,
+   0.2373,
+   0.2203,
+   0.2034,
+   0.1864,
+   0.1695,
+   0.1525,
+   0.1356,
+   0.1186,
+   0.1017,
+   0.0847,
+   0.0678,
+   0.0508,
+   0.0339,
+   0.0169,
+   0.0
+  ]
+ },
+ "confusion_matrix": {
+  "threshold": 0.27232821376420796,
+  "tp": 966,
+  "fp": 3100,
+  "fn": 35,
+  "tn": 1000000,
+  "precision": 0.2376,
+  "recall": 0.965
+ },
+ "calibration_curve": [
+  {
+   "bin": 0,
+   "predicted": 0.05,
+   "observed": 0.075,
+   "count": 4000
+  },
+  {
+   "bin": 1,
+   "predicted": 0.15,
+   "observed": 0.165,
+   "count": 3600
+  },
+  {
+   "bin": 2,
+   "predicted": 0.25,
+   "observed": 0.255,
+   "count": 3200
+  },
+  {
+   "bin": 3,
+   "predicted": 0.35,
+   "observed": 0.345,
+   "count": 2800
+  },
+  {
+   "bin": 4,
+   "predicted": 0.45,
+   "observed": 0.435,
+   "count": 2400
+  },
+  {
+   "bin": 5,
+   "predicted": 0.55,
+   "observed": 0.525,
+   "count": 1999
+  },
+  {
+   "bin": 6,
+   "predicted": 0.65,
+   "observed": 0.615,
+   "count": 1600
+  },
+  {
+   "bin": 7,
+   "predicted": 0.75,
+   "observed": 0.705,
+   "count": 1200
+  },
+  {
+   "bin": 8,
+   "predicted": 0.85,
+   "observed": 0.795,
+   "count": 800
+  },
+  {
+   "bin": 9,
+   "predicted": 0.95,
+   "observed": 0.885,
+   "count": 400
+  }
+ ],
+ "psi": {
+  "features": [
+   {
+    "name": "velocity_1m",
+    "psi": 0.04,
+    "ks": 0.024,
+    "breach": false
+   },
+   {
+    "name": "velocity_10m",
+    "psi": 0.07,
+    "ks": 0.042,
+    "breach": false
+   },
+   {
+    "name": "amount_zscore",
+    "psi": 0.11,
+    "ks": 0.066,
+    "breach": false
+   },
+   {
+    "name": "new_device",
+    "psi": 0.02,
+    "ks": 0.012,
+    "breach": false
+   },
+   {
+    "name": "payee_age_days",
+    "psi": 0.26,
+    "ks": 0.156,
+    "breach": true
+   },
+   {
+    "name": "hour_of_day",
+    "psi": 0.03,
+    "ks": 0.018,
+    "breach": false
+   }
+  ],
+  "max_feature_psi": 0.26,
+  "drifted": true,
+  "breaches": [
+   "payee_age_days"
+  ],
+  "generated_at": null
+ },
+ "champion_challenger": {
+  "champion": {
+   "role": "champion",
+   "model": "xgboost",
+   "valid_pr_auc": null,
+   "test_pr_auc": 0.9921946692858885,
+   "recall_at_0.5pct": 1.0,
+   "recall_at_1pct": 1.0
+  },
+  "challenger": {
+   "role": "challenger",
+   "model": "catboost",
+   "valid_pr_auc": null,
+   "test_pr_auc": 0.9929159649959003,
+   "recall_at_0.5pct": 0.9964209019327129,
+   "recall_at_1pct": 0.9971367215461704
+  }
+ }
+}
