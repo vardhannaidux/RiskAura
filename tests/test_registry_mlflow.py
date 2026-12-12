@@ -80,3 +80,39 @@ def test_promote_if_better_uses_registry(reg: MlflowRegistry):
     second = promote_if_better(reg, FakeGBM(0.5), test, meta={"run": "b"})
     assert not second.promoted
     assert str(reg.client.get_model_version_by_alias(reg.name, CHAMPION).version) == first.version
+
+
+def test_rollback_restores_previous_champion_and_audits(reg: MlflowRegistry, tmp_path: Path):
+    import json
+
+    reg.register(FakeGBM(0.1), {"pr_auc": 0.2}, {})
+    reg.register(FakeGBM(0.9), {"pr_auc": 0.8}, {})
+    audit = tmp_path / "audit" / "registry.jsonl"
+    rec = reg.rollback(audit_path=audit)
+    assert (rec["from_version"], rec["to_version"]) == ("2", "1")
+    _, metrics = reg.champion()
+    assert metrics["pr_auc"] == pytest.approx(0.2)
+    lines = [json.loads(x) for x in audit.read_text().splitlines()]
+    assert lines == [rec] and lines[0]["action"] == "rollback"
+
+
+def test_rollback_without_predecessor_raises(reg: MlflowRegistry):
+    with pytest.raises(RuntimeError, match="no champion"):
+        reg.rollback()
+    reg.register(FakeGBM(0.1), {"pr_auc": 0.2}, {})
+    with pytest.raises(RuntimeError, match="no previous version"):
+        reg.rollback()
+
+
+def test_cli_rollback_exit_codes(tmp_path: Path, capsys):
+    from ml.cli import main
+
+    uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    art = str(tmp_path / "artifacts")
+    assert main(["rollback", "--tracking-uri", uri, "--artifact-root", art]) == 1
+    reg = MlflowRegistry(uri, artifact_root=art)
+    reg.register(FakeGBM(0.1), {"pr_auc": 0.2}, {})
+    reg.register(FakeGBM(0.9), {"pr_auc": 0.8}, {})
+    assert main(["rollback", "--tracking-uri", uri, "--artifact-root", art]) == 0
+    assert "champion v2 -> v1" in capsys.readouterr().out
+    assert (tmp_path / "artifacts" / "audit" / "registry.jsonl").exists()

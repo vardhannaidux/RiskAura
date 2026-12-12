@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ CHAMPION = "champion"
 CHALLENGER = "challenger"
 MODEL_FILE = "model.joblib"
 EXPERIMENT = "riskaura-retrain"
+PREVIOUS_TAG = "previous_champion"   # on each champion version: the version it replaced
 
 
 class MlflowRegistry:
@@ -56,7 +58,7 @@ class MlflowRegistry:
     def register(self, model: CalibratedGBM, metrics: dict[str, float], meta: dict[str, Any]) -> str:
         """Create a new version and make it champion (used by ``promote_if_better``)."""
         version = self._create_version(model, metrics, meta)
-        self.client.set_registered_model_alias(self.name, CHAMPION, version)
+        self._set_champion(version)
         ch = self._alias(CHALLENGER)
         if ch is not None and ch.version == version:
             self.client.delete_registered_model_alias(self.name, CHALLENGER)
@@ -67,9 +69,30 @@ class MlflowRegistry:
         ch = self._alias(CHALLENGER)
         if ch is None:
             return None
-        self.client.set_registered_model_alias(self.name, CHAMPION, ch.version)
+        self._set_champion(str(ch.version))
         self.client.delete_registered_model_alias(self.name, CHALLENGER)
         return str(ch.version)
+
+    def rollback(self, audit_path: str | Path | None = None) -> dict[str, str]:
+        """Point ``champion`` back at the version it replaced and write an audit record.
+
+        Raises ``RuntimeError`` when there is no champion or it has no recorded predecessor.
+        """
+        cur = self._alias(CHAMPION)
+        if cur is None:
+            raise RuntimeError("no champion to roll back")
+        prev = self.client.get_model_version(self.name, str(cur.version)).tags.get(PREVIOUS_TAG)
+        if not prev:
+            raise RuntimeError(f"champion v{cur.version} has no previous version to roll back to")
+        self.client.set_registered_model_alias(self.name, CHAMPION, prev)
+        record = {"action": "rollback", "model": self.name, "from_version": str(cur.version),
+                  "to_version": prev, "at_ms": int(time.time() * 1000)}
+        if audit_path is not None:
+            path = Path(audit_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(record) + "\n")
+        return record
 
     def register_challenger(self, model: CalibratedGBM, metrics: dict[str, float], meta: dict[str, Any]) -> str:
         version = self._create_version(model, metrics, meta)
@@ -82,6 +105,12 @@ class MlflowRegistry:
             return self.client.get_model_version_by_alias(self.name, alias)
         except MlflowException:
             return None
+
+    def _set_champion(self, version: str) -> None:
+        cur = self._alias(CHAMPION)
+        self.client.set_registered_model_alias(self.name, CHAMPION, version)
+        if cur is not None and str(cur.version) != str(version):
+            self.client.set_model_version_tag(self.name, str(version), PREVIOUS_TAG, str(cur.version))
 
     def _metrics(self, run_id: str) -> dict[str, float]:
         return {k: float(v) for k, v in self.client.get_run(run_id).data.metrics.items()}

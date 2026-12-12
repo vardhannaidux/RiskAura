@@ -12,9 +12,14 @@ from typing import Any, Protocol
 import pandas as pd
 
 from ml.features_offline import build_features, load_transactions
+from ml.thresholds import total_cost
 from ml.train_gbm import CalibratedGBM, evaluate, fit_calibrated, time_split
 
 PRIMARY_METRIC = "pr_auc"
+COST_METRIC = "expected_cost"
+# Frozen decision policy used to price both models on the same test week (matches settings defaults).
+REVIEW_THRESHOLD = 0.35
+DECLINE_THRESHOLD = 0.80
 
 
 class ModelRegistry(Protocol):
@@ -77,20 +82,36 @@ def evaluate_step(model: CalibratedGBM, test: pd.DataFrame) -> dict[str, float]:
     return evaluate(test["label_is_fraud"].to_numpy(dtype=int), model.predict_proba(test))
 
 
+def expected_cost(model: CalibratedGBM, test: pd.DataFrame, review: float = REVIEW_THRESHOLD,
+                  decline: float = DECLINE_THRESHOLD) -> float:
+    """Rupee cost of the frozen decision policy on ``test`` (see ``ml.thresholds.total_cost``)."""
+    return total_cost(test["label_is_fraud"].to_numpy(dtype=int), test["amount"].to_numpy(dtype=float),
+                      model.predict_proba(test), review, decline)
+
+
 def promote_if_better(registry: ModelRegistry, challenger: CalibratedGBM, test: pd.DataFrame,
                       min_gain: float = 0.0, meta: dict[str, Any] | None = None) -> RetrainResult:
-    """Score champion and challenger on the *same* test set; promote only on a gain > ``min_gain``."""
+    """Validation gate: promote only if the challenger beats the champion on PR-AUC (gain > ``min_gain``)
+    **and** on expected cost (strictly lower), both on the same frozen test set."""
     ch_metrics = evaluate_step(challenger, test)
+    ch_metrics[COST_METRIC] = expected_cost(challenger, test)
     champ = registry.champion()
     if champ is None:
         v = registry.register(challenger, ch_metrics, meta or {})
         return RetrainResult(True, v, ch_metrics, None, "no champion yet")
     champ_metrics = evaluate_step(champ[0], test)       # re-scored now, not the stored number
+    champ_metrics[COST_METRIC] = expected_cost(champ[0], test)
     gain = ch_metrics[PRIMARY_METRIC] - champ_metrics[PRIMARY_METRIC]
-    if gain > min_gain:
-        v = registry.register(challenger, ch_metrics, {**(meta or {}), "gain": gain})
-        return RetrainResult(True, v, ch_metrics, champ_metrics, f"{PRIMARY_METRIC} +{gain:.4f}")
-    return RetrainResult(False, None, ch_metrics, champ_metrics, f"{PRIMARY_METRIC} gain {gain:.4f} <= {min_gain}")
+    cost_delta = ch_metrics[COST_METRIC] - champ_metrics[COST_METRIC]
+    if gain <= min_gain:
+        return RetrainResult(False, None, ch_metrics, champ_metrics, f"{PRIMARY_METRIC} gain {gain:.4f} <= {min_gain}")
+    if cost_delta >= 0:
+        return RetrainResult(False, None, ch_metrics, champ_metrics,
+                             f"{COST_METRIC} not lower ({ch_metrics[COST_METRIC]:,.0f} vs "
+                             f"{champ_metrics[COST_METRIC]:,.0f})")
+    v = registry.register(challenger, ch_metrics, {**(meta or {}), "gain": gain, "cost_delta": cost_delta})
+    return RetrainResult(True, v, ch_metrics, champ_metrics,
+                         f"{PRIMARY_METRIC} +{gain:.4f}, {COST_METRIC} {cost_delta:,.0f}")
 
 
 def run_pipeline(data_dir: str | Path, work_dir: str | Path, registry: ModelRegistry, **train_kw: Any

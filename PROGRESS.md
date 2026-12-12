@@ -12,6 +12,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - `ml/drift_report.py`: PSI + KS per feature and score drift -> `drift.json` + `drift.html`. Evidently 0.4 fails to import with the pinned pandas on 3.12, so the pandas/scipy fallback is used (scipy added to the ml extra). CLI `python -m ml.drift_report`.
 - `services/common/retrain_trigger.py`: firing `FeatureDriftPSI` on `/internal/alertmanager` POSTs a dagRun to Airflow REST (`AIRFLOW_API_URL/USER/PASSWORD`, DAG `retrain_gbm`); no-op when URL unset; errors logged, webhook unaffected. Tests mock HTTP.
 
+## 2026-12-12 — T37 validation gate + one-command rollback (cloud)
+- `ml/retrain.promote_if_better` now also requires expected cost (frozen policy review 0.35 / decline 0.80, `ml.thresholds.total_cost`) to be strictly lower on the same test week. `ml/registry_mlflow.py`: each champion stores `previous_champion` tag; `rollback()` restores it and appends JSONL audit. `python -m ml.cli rollback` (exit 1 if nothing to roll back to). Tests: `tests/test_validation_gate.py`, rollback tests in `tests/test_registry_mlflow.py`.
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:
