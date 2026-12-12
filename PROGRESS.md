@@ -1,4 +1,4 @@
-PHASE 6 DONE (cloud part). Cloud finished T23-T28 (plus T24 feature loop, T27 drift). Still open for local: T29 and T33 (`[~] local`), T34 (needs Docker, not taken by cloud).
+PHASE 6 DONE (cloud part). No `[ ]` or cloud-claimed tasks left in T23-T33. This run: T24, T27. Open for local: T29, T33 (`[~] local`); T34 left for local (needs Docker).
 
 # Progress
 
