@@ -185,6 +185,21 @@ class KafkaSource:
         self._c.close()
 
 
+def warm_up(engine: ScoringEngine) -> None:
+    """Score one synthetic transaction at startup so the first real request does not pay for lazy work
+    (SHAP explainer build, booster and tree caches): that took p99 to over a second after each restart."""
+    feats = {f: 0.0 for f in (engine.layers.gbm_features or [])}
+    txn = {"txn_id": "warmup", "payer_id": "warmup", "amount": 1.0}
+    try:
+        t0 = time.perf_counter()
+        engine.score(txn, feats)
+        if engine.layers.gbm is not None and engine.layers.reasons is not None:
+            engine.layers.reasons(engine.layers.gbm, engine._frame(feats, engine.layers.gbm_features))
+        log.info("scoring warm-up done in %.0f ms", (time.perf_counter() - t0) * 1000)
+    except Exception:
+        log.exception("scoring warm-up failed")
+
+
 def build_engine(model_dir: str | None, combiner: Combiner | None = None) -> ScoringEngine:
     return ScoringEngine(load_layers(model_dir), combiner)
 
@@ -225,6 +240,7 @@ def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventP
         else:
             state["producer"] = producer
         state["engine"] = engine or build_engine(s.model_dir)
+        warm_up(state["engine"])
         state["redis"] = redis
         stop = threading.Event()
         worker = None

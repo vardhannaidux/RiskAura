@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { setToken } from "@/lib/api";
@@ -12,7 +13,7 @@ const row = (over: Partial<CaseRow> = {}): CaseRow => ({
 
 describe("Cases page", () => {
   it("asks for sign-in without a token", () => {
-    render(<Cases />);
+    render(<MemoryRouter><Cases /></MemoryRouter>);
     expect(screen.getByRole("form", { name: "Sign in" })).toBeInTheDocument();
   });
 
@@ -24,7 +25,7 @@ describe("Cases page", () => {
       const body = init?.method === "POST" ? row({ status: "CONFIRMED_FRAUD" }) : [row()];
       return new Response(JSON.stringify(body), { status: 200 });
     });
-    render(<Cases />);
+    render(<MemoryRouter><Cases /></MemoryRouter>);
     expect(await screen.findByText("C-T1")).toBeInTheDocument();
     expect(calls[0][0]).toBe("http://localhost:8003/v1/cases?limit=50&status=OPEN");
     fireEvent.click(screen.getByRole("button", { name: "Fraud" }));
@@ -38,7 +39,7 @@ describe("Cases page", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ detail: "forbidden" }), { status: 403 }),
     );
-    render(<Cases />);
+    render(<MemoryRouter><Cases /></MemoryRouter>);
     expect(await screen.findByRole("alert")).toHaveTextContent("forbidden");
   });
 });

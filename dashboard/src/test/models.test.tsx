@@ -45,7 +45,7 @@ describe("Models page", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Model API unavailable");
     expect(screen.getByText("Sample data")).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Confusion matrix" })).toBeInTheDocument();
-    expect(screen.getByTestId("psi-heatmap")).toHaveTextContent("heatmap");
+    expect(screen.getByTestId("psi-heatmap")).toHaveTextContent("bar");
     expect(screen.getByText("Precision-recall curve")).toBeInTheDocument();
     expect(screen.getByText("Calibration")).toBeInTheDocument();
     expect(screen.getByText("Champion vs challenger")).toBeInTheDocument();

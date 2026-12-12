@@ -1,16 +1,26 @@
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ScoreBar } from "@/components/DecisionChip";
+import { EmptyState } from "@/components/EmptyState";
 import { SignIn } from "@/components/SignIn";
 import { Button } from "@/components/ui/button";
-import { ApiError, getToken } from "@/lib/api";
+import { useToken } from "@/lib/api";
 import { assignCase, CASE_API_URL, labelCase, listCases } from "@/lib/cases";
 import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 import type { CaseRow, CaseStatus } from "@/lib/types";
 
+const STATUS_STYLE: Record<CaseStatus, string> = {
+  OPEN: "rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary",
+  IN_REVIEW: "rounded-full bg-warn/15 px-2 py-0.5 text-xs text-warn",
+  CONFIRMED_FRAUD: "rounded-full bg-danger/15 px-2 py-0.5 text-xs text-danger",
+  FALSE_POSITIVE: "rounded-full bg-ok/15 px-2 py-0.5 text-xs text-ok",
+};
+
 const FILTERS: (CaseStatus | null)[] = ["OPEN", "IN_REVIEW", "CONFIRMED_FRAUD", "FALSE_POSITIVE", null];
 
 export default function Cases() {
-  const [authed, setAuthed] = useState(Boolean(getToken()));
+  const authed = Boolean(useToken());   // shared session: signs in/out with the header
   const [status, setStatus] = useState<CaseStatus | null>("OPEN");
   const [cases, setCases] = useState<CaseRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +30,6 @@ export default function Cases() {
   useEffect(() => enableQueueAnimation(!prefersReducedMotion()), [enableQueueAnimation]);
 
   const fail = (e: unknown) => {
-    if (e instanceof ApiError && e.status === 401) setAuthed(false);
     setError(e instanceof Error ? e.message : String(e));
   };
 
@@ -50,7 +59,7 @@ export default function Cases() {
     return (
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold">Case queue</h1>
-        <SignIn base={CASE_API_URL} hint="Sign in to see the review queue." onSignedIn={() => setAuthed(true)} />
+        <SignIn base={CASE_API_URL} hint="Sign in to see the review queue." onSignedIn={() => undefined} />
       </div>
     );
   }
@@ -67,19 +76,39 @@ export default function Cases() {
         ))}
       </div>
       {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
-      {!error && !cases.length && <p className="text-sm text-muted-foreground">No cases.</p>}
+      {!error && !cases.length && (
+        <EmptyState title="No cases.">
+          REVIEW decisions open cases here, most uncertain first. Launch a scenario to create some.
+        </EmptyState>
+      )}
       <div ref={queueRef} className="space-y-4">
         {cases.map((c) => {
           const open = c.status === "OPEN" || c.status === "IN_REVIEW";
           return (
-            <div key={c.case_id} className="flex items-center justify-between rounded-lg border border-border p-4">
-              <div>
-                <div className="font-medium">{c.case_id}</div>
-                <div className="text-sm text-muted-foreground">
-                  score {c.risk_score.toFixed(2)} · priority {c.priority.toFixed(2)} · {c.status.toLowerCase()}
-                  {c.assigned_to ? ` · ${c.assigned_to}` : ""}
+            <div key={c.case_id}
+              className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-card p-4">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-medium">{c.case_id}</span>
+                  <span className={STATUS_STYLE[c.status]}>{c.status.replace("_", " ").toLowerCase()}</span>
+                  {c.assigned_to && <span className="text-xs text-muted-foreground">· {c.assigned_to}</span>}
                 </div>
-                {c.reason_codes.length > 0 && <div className="text-sm">{c.reason_codes.join(", ")}</div>}
+                <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                  <ScoreBar score={c.risk_score} />
+                  <span>priority {c.priority.toFixed(2)}</span>
+                  <span>payer{" "}
+                    <Link to={`/investigate?account=${encodeURIComponent(c.payer_id)}`} className="text-primary hover:underline">
+                      {c.payer_id}
+                    </Link>
+                  </span>
+                </div>
+                {c.reason_codes.length > 0 && (
+                  <ul className="flex flex-wrap gap-1.5">
+                    {c.reason_codes.slice(0, 4).map((r) => (
+                      <li key={r} className="rounded-md bg-muted px-2 py-0.5 text-xs">{r}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
               {open && (
                 <div className="flex gap-2">

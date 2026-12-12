@@ -50,3 +50,23 @@ def test_errors_and_rbac(sim):
     assert c.post("/v1/attacks/velocity_burst?count=999", headers=hdr("ana")).status_code == 422
     assert prod.messages == []
     assert set(c.get("/v1/attacks", headers=hdr("vic")).json()) == set(SCENARIOS)
+
+
+def test_txn_ids_are_unique_across_launches():
+    """The simulator restarts its numbering per injection; two launches must never reuse an id."""
+    from fastapi.testclient import TestClient
+
+    from services.common.auth import InMemoryUserStore
+    from services.common.events import InMemoryProducer
+    from simulator.api import create_app
+
+    users = InMemoryUserStore()
+    users.add("ana", "pw-ana-123", "analyst")
+    prod = InMemoryProducer()
+    c = TestClient(create_app(producer=prod, users=users))
+    tok = c.post("/v1/auth/login", json={"username": "ana", "password": "pw-ana-123"}).json()["access_token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    a = c.post("/v1/attacks/velocity_burst", headers=h).json()["txn_ids"]
+    b = c.post("/v1/attacks/velocity_burst", headers=h).json()["txn_ids"]
+    assert a and b and not set(a) & set(b)
+    assert len(a) == len(set(a))

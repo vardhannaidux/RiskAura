@@ -117,7 +117,8 @@ services:
     environment: { OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}", KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres, MLFLOW_TRACKING_URI: "http://mlflow:5000", SCORING_CONSUMER: "1",
                    MODEL_DIR: /app/models,
                    WEB_CONCURRENCY: "${SCORING_WORKERS:-6}" }   # uvicorn workers; each also runs a txn.features consumer
-    volumes: ["./models:/app/models:ro"]   # python -m ml.export_models --out models
+    volumes: ["./models:/app/models:ro",   # python -m ml.export_models --out models
+              "./reports:/app/reports:ro"] # evaluation + drift reports for GET /v1/models/health
     ports: ["8002:8000"]
 
   case:
@@ -125,9 +126,10 @@ services:
     build: { context: ., dockerfile: infra/docker/service.Dockerfile, args: { SERVICE: case } }
     depends_on:
       kafka-init: { condition: service_completed_successfully, required: false }
+      postgres: { condition: service_healthy, required: false }
     profiles: ["services", "all"]
     env_file: .env
-    environment: { KAFKA_BOOTSTRAP: "kafka:29092", POSTGRES_HOST: postgres }
+    environment: { KAFKA_BOOTSTRAP: "kafka:29092", POSTGRES_HOST: postgres, CASE_CONSUMER: "1", CASE_BACKEND: db }
     ports: ["8003:8000"]
 
   realtime:

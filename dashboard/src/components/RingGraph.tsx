@@ -15,17 +15,33 @@ export function RingGraph({ inv }: { inv: Investigation }) {
       container: container.current,
       elements: toElements(inv) as cytoscape.ElementDefinition[],
       style: [
-        { selector: "node", style: { "background-color": "data(color)", label: "data(label)", "font-size": 9, color: "#374151", "text-valign": "bottom", "text-margin-y": 4, width: 16, height: 16 } },
-        { selector: "node[?root]", style: { width: 26, height: 26, "border-width": 3, "border-color": "#111827" } },
-        { selector: "edge", style: { width: 2, "line-color": "#9ca3af", "curve-style": "bezier", label: "data(label)", "font-size": 8, color: "#6b7280", "text-rotation": "autorotate" } },
+        { selector: "node", style: { "background-color": "data(color)", label: "data(label)", "font-size": 10, color: "#cbd5e1", "text-valign": "bottom", "text-margin-y": 5, width: 16, height: 16, "text-outline-width": 2, "text-outline-color": "#0b1220" } },
+        { selector: "node[?root]", style: { width: 26, height: 26, "border-width": 3, "border-color": "#f8fafc", "font-weight": "bold", color: "#f8fafc" } },
+        { selector: "edge", style: { width: 2, "line-color": "#475569", "curve-style": "bezier", "target-arrow-shape": "triangle", "target-arrow-color": "#475569", "arrow-scale": 0.8, label: "data(label)", "font-size": 8, color: "#94a3b8", "text-rotation": "autorotate", "text-background-color": "#0b1220", "text-background-opacity": 0.85, "text-background-padding": "2px" } },
         { selector: 'edge[kind = "shared_device"]', style: { "line-style": "dashed", "line-color": "#f59e0b" } },
       ],
-      layout: { name: "cose", animate: !reduced, animationDuration: MOTION_MS, fit: true, padding: 24 } as cytoscape.LayoutOptions,
       userZoomingEnabled: true,
       userPanningEnabled: true,
+      maxZoom: 1.6,   // fitting a tiny graph would otherwise blow a single node up to fill the panel
+      minZoom: 0.2,
     });
-    return () => cy.destroy();
+    // Run the layout separately so it can be stopped: destroying the graph mid-animation crashed Cytoscape.
+    const layout = cy.layout({ name: "cose", animate: !reduced, animationDuration: MOTION_MS, fit: true,
+                               padding: 24 } as cytoscape.LayoutOptions);
+    layout.run();
+    return () => {
+      layout.stop();
+      cy.destroy();
+    };
   }, [inv]);
+
+  if (inv.linked_accounts.nodes.length <= 1) {
+    return (
+      <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+        No linked accounts found for {inv.account_id} in the recent history.
+      </p>
+    );
+  }
 
   const communities = new Set(toElements(inv).filter((e) => "community" in e.data).map((e) => e.data.community)).size;
   return (

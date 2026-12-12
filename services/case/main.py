@@ -5,8 +5,12 @@ Storage is behind ``CaseRepository`` (in-memory here; a Postgres implementation 
 """
 from __future__ import annotations
 
+import asyncio
+import os
 import threading
 import time
+import uuid
+from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol
 
@@ -141,12 +145,35 @@ async def open_case(repo: CaseRepository, d: DecisionIn, actor: str = "system") 
 
 
 def create_app(repo: CaseRepository | None = None, producer: EventProducer | None = None,
-               users: UserStore | None = None, investigation: InvestigationSource | None = None) -> FastAPI:
+               users: UserStore | None = None, investigation: InvestigationSource | None = None,
+               consumer_enabled: bool = False) -> FastAPI:
     s = get_settings()
     repo = repo or InMemoryCaseRepository()
     investigation = investigation or InMemoryInvestigationSource()
     state: dict[str, Any] = {"producer": producer, "users": users}
-    app = FastAPI(title="Risk Aura case service", version="0.1.0")
+    live: dict[str, Any] = {}
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        task, stop = None, asyncio.Event()
+        if consumer_enabled:   # txn.decision opens cases; txn.raw feeds the investigation timeline
+            from services.case.consumer import KafkaTopicSource, run_live_consumer
+            # A fresh group per start replays the topics (7-day retention) to rebuild the in-memory
+            # investigation history; case creation is idempotent, so replayed decisions are harmless.
+            group = f"case-live-{uuid.uuid4().hex[:8]}"
+            task = asyncio.create_task(run_live_consumer(KafkaTopicSource(s.kafka_bootstrap, group), repo,
+                                                         investigation, stop))
+            live["task"] = task
+            task.add_done_callback(lambda t: live.__setitem__(
+                "error", None if t.cancelled() or t.exception() is None else repr(t.exception())[:300]))
+        try:
+            yield
+        finally:
+            stop.set()
+            if task is not None:
+                await asyncio.wait({task}, timeout=5)
+
+    app = FastAPI(title="Risk Aura case service", version="0.1.0", lifespan=lifespan)
     add_cors(app)
     M.mount_metrics(app)
 
@@ -157,7 +184,12 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
 
     @app.get("/healthz")
     def healthz() -> dict:
-        return {"status": "ok", "service": SERVICE}
+        task = live.get("task")
+        return {"status": "ok", "service": SERVICE,
+                "consumer": None if task is None else ("running" if not task.done() else "stopped"),
+                "consumer_error": live.get("error"),
+                "investigation_txns": len(getattr(investigation, "transactions", []) or []),
+                "investigation_decisions": len(getattr(investigation, "decisions", {}) or {})}
 
     @app.post("/v1/auth/login")
     def do_login(req: LoginRequest) -> dict:
@@ -230,4 +262,15 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
     return app
 
 
-app = create_app()
+
+def _default_repo() -> CaseRepository | None:
+    """CASE_BACKEND=db keeps cases in Postgres (they survive restarts); anything else = in memory."""
+    if os.environ.get("CASE_BACKEND", "memory") != "db":
+        return None
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from services.case.repo_pg import PgCaseRepository
+    return PgCaseRepository(create_async_engine(get_settings().postgres_dsn, pool_pre_ping=True))
+
+
+app = create_app(repo=_default_repo(), consumer_enabled=os.environ.get("CASE_CONSUMER", "0") == "1")

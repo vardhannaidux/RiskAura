@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SignIn } from "@/components/SignIn";
-import { ApiError, ATTACK_API_URL, getToken } from "@/lib/api";
+import { ATTACK_API_URL, useToken } from "@/lib/api";
 import { type AttackResult, KNOWN_SCENARIOS, label, launchAttack, listAttacks, MAX_COUNT } from "@/lib/attacks";
 
 type Status =
@@ -11,23 +11,22 @@ type Status =
   | { kind: "error"; message: string };
 
 /** Launch simulator fraud scenarios into the live pipeline (POST /v1/attacks/{scenario}, analyst role). */
-export function AttackLauncher({ compact = false }: { compact?: boolean }) {
+export function AttackLauncher({ compact = false, onLaunched }: {
+  compact?: boolean;
+  onLaunched?: (result: AttackResult) => void;
+}) {
   const [scenarios, setScenarios] = useState<string[]>([...KNOWN_SCENARIOS]);
   const [offline, setOffline] = useState(false);
   const [count, setCount] = useState(1);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const [authed, setAuthed] = useState(Boolean(getToken()));
+  const authed = Boolean(useToken());   // shared session: signs in/out with the header
 
   useEffect(() => {
     if (!authed) return;
     let alive = true;
     listAttacks()
       .then((s) => alive && (setScenarios(s), setOffline(false)))
-      .catch((e) => {
-        if (!alive) return;
-        setOffline(true);
-        if (e instanceof ApiError && e.status === 401) setAuthed(false);
-      });
+      .catch(() => alive && setOffline(true));
     return () => {
       alive = false;
     };
@@ -36,9 +35,10 @@ export function AttackLauncher({ compact = false }: { compact?: boolean }) {
   async function launch(scenario: string) {
     setStatus({ kind: "busy", scenario });
     try {
-      setStatus({ kind: "ok", result: await launchAttack(scenario, count) });
+      const result = await launchAttack(scenario, count);
+      setStatus({ kind: "ok", result });
+      onLaunched?.(result);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) setAuthed(false);
       setStatus({ kind: "error", message: e instanceof Error ? e.message : String(e) });
     }
   }
@@ -46,7 +46,7 @@ export function AttackLauncher({ compact = false }: { compact?: boolean }) {
   if (!authed) {
     return (
       <SignIn base={ATTACK_API_URL} hint="Analyst sign-in needed to launch attacks."
-        onSignedIn={() => { setAuthed(true); setStatus({ kind: "idle" }); }} />
+        onSignedIn={() => setStatus({ kind: "idle" })} />
     );
   }
 

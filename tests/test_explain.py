@@ -33,3 +33,11 @@ def test_top3_reasons_from_trained_tree_model():
     assert reason_codes(m, row)[0][0] == "9 payments in the last 1 minute"
     benign = pd.DataFrame([{"payer_cnt_1m": 0.0, "amount": 200.0, "is_new_device": 0.0, "hour": 12.0}])
     assert all(i["feature"] != "payer_cnt_1m" for i in top_reasons(m, benign)[0])
+
+
+def test_unknown_sentinel_is_not_printed_as_a_number():
+    from ml.explain import reason_text
+
+    assert reason_text("payee_account_age_days", -1) == "Payee account is brand new (no history)"
+    assert reason_text("payee_account_age_days", 2) == "Payee account only 2 days old"
+    assert reason_text("secs_since_last", -1) == "First payment seen from this payer"

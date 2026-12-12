@@ -66,28 +66,37 @@ export function CalibrationChart({ bins }: { bins: CalibrationBin[] }) {
   );
 }
 
-export function PsiHeatmap({ psi }: { psi: PsiBlock }) {
-  const feats = psi.features;
+/** PSI per feature as a sorted bar chart (ECharts), worst first, with the 0.2 breach line. */
+export function PsiHeatmap({ psi, top = 12 }: { psi: PsiBlock; top?: number }) {
+  const feats = [...psi.features].filter((f) => f.psi !== null)
+    .sort((a, b) => (b.psi ?? 0) - (a.psi ?? 0)).slice(0, top).reverse();   // ECharts draws bottom-up
   const reduced = prefersReducedMotion();
+  const axisText = { color: "#94a3b8", fontSize: 11 };
   const option = {
     animation: !reduced,
     animationDuration: MOTION_MS,
     tooltip: {
-      formatter: (p: { name: string; value: [number, number, number] }) =>
-        `${p.name}<br/>PSI ${p.value[2].toFixed(3)}${p.value[2] > PSI_BREACH ? " (breach)" : ""}`,
+      trigger: "item",
+      formatter: (p: { name: string; value: number }) =>
+        `${p.name}<br/>PSI ${p.value.toFixed(3)}${p.value > PSI_BREACH ? " (breach)" : ""}`,
     },
-    grid: { left: 90, right: 20, top: 10, bottom: 70 },
-    xAxis: { type: "category", data: feats.map((f) => f.name), axisLabel: { rotate: 30 } },
-    yAxis: { type: "category", data: ["PSI"] },
-    visualMap: { min: 0, max: 0.4, calculable: false, orient: "horizontal", left: "center", bottom: 0,
-      inRange: { color: ["#dcfce7", "#fde68a", "#dc2626"] } },
+    grid: { left: 150, right: 40, top: 22, bottom: 24 },
+    xAxis: { type: "value", axisLabel: axisText, splitLine: { lineStyle: { color: "#1e293b" } } },
+    yAxis: { type: "category", data: feats.map((f) => f.name), axisLabel: axisText,
+      axisLine: { lineStyle: { color: "#334155" } } },
     series: [{
-      type: "heatmap",
-      data: feats.map((f, i) => [i, 0, f.psi ?? 0]),
-      label: { show: true, formatter: (p: { value: [number, number, number] }) => p.value[2].toFixed(2) },
+      type: "bar",
+      data: feats.map((f) => ({ value: f.psi ?? 0,
+        itemStyle: { color: (f.psi ?? 0) > PSI_BREACH ? "#ef4444" : (f.psi ?? 0) > PSI_BREACH / 2 ? "#f59e0b" : "#22c55e",
+                     borderRadius: [0, 3, 3, 0] } })),
+      barMaxWidth: 14,
+      label: { show: true, position: "right", color: "#cbd5e1", fontSize: 10,
+        formatter: (p: { value: number }) => p.value.toFixed(2) },
+      markLine: { symbol: "none", silent: true, data: [{ xAxis: PSI_BREACH }],
+        lineStyle: { color: "#ef4444", type: "dashed" }, label: { formatter: "breach", color: "#ef4444" } },
     }],
   };
-  return <ReactECharts option={option} style={{ height: 180 }} notMerge />;
+  return <ReactECharts option={option} style={{ height: Math.max(160, feats.length * 22 + 40) }} notMerge />;
 }
 
 export function ChampionChallenger({ champion, challenger }: { champion: ModelRow | null; challenger: ModelRow | null }) {

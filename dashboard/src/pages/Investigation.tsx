@@ -4,7 +4,7 @@ import { RingGraph } from "@/components/RingGraph";
 import { SignIn } from "@/components/SignIn";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ApiError, getToken } from "@/lib/api";
+import { useToken } from "@/lib/api";
 import { CASE_API_URL } from "@/lib/cases";
 import { fetchInvestigation, type Investigation as Inv } from "@/lib/investigation";
 import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
@@ -14,7 +14,7 @@ const time = (ms: number) => new Date(ms).toLocaleString("en-IN", { dateStyle: "
 
 export default function Investigation() {
   const [params, setParams] = useSearchParams();
-  const [authed, setAuthed] = useState(Boolean(getToken()));
+  const authed = Boolean(useToken());   // shared session: signs in/out with the header
   const [draft, setDraft] = useState(params.get("account") ?? "");
   const account = params.get("account");
   const [inv, setInv] = useState<Inv | null>(null);
@@ -29,7 +29,6 @@ export default function Investigation() {
       .then((d) => live && (setInv(d), setError(null)))
       .catch((e: unknown) => {
         if (!live) return;
-        if (e instanceof ApiError && e.status === 401) setAuthed(false);
         setInv(null);
         setError(e instanceof Error ? e.message : String(e));
       })
@@ -49,7 +48,7 @@ export default function Investigation() {
     return (
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold">Investigation</h1>
-        <SignIn base={CASE_API_URL} hint="Sign in to investigate an account." onSignedIn={() => setAuthed(true)} />
+        <SignIn base={CASE_API_URL} hint="Sign in to investigate an account." onSignedIn={() => undefined} />
       </div>
     );
   }

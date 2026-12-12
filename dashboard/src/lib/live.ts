@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { getToken } from "@/lib/api";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useToken } from "@/lib/api";
 import type { AlertEvent, DecisionEvent } from "@/lib/types";
 
 export const WS_URL = (import.meta.env.VITE_WS_URL as string | undefined) ?? "ws://localhost:8005/ws";
@@ -45,8 +45,28 @@ export interface LiveFeed {
   alerts: AlertEvent[];
 }
 
+/** One shared connection for the whole app (provided by LiveProvider); pages read it with useLiveFeed. */
+export const LiveFeedContext = createContext<LiveFeed | null>(null);
+
+/**
+ * The live feed. Inside LiveProvider this is the app-wide connection; outside it (or with an explicit
+ * token) the hook opens its own WebSocket.
+ */
+export function useLiveFeed(max = 200, tokenOverride?: string | null): LiveFeed {
+  const shared = useContext(LiveFeedContext);
+  const useShared = shared !== null && tokenOverride === undefined;
+  const own = useLiveConnection(max, tokenOverride, !useShared);
+  return useShared ? shared : own;
+}
+
+export function useLiveStatus(): LiveStatus {
+  return useLiveFeed().status;
+}
+
 /** Subscribe to the realtime service; reconnects with backoff while mounted. */
-export function useLiveFeed(max = 200, token: string | null = getToken()): LiveFeed {
+export function useLiveConnection(max = 200, tokenOverride?: string | null, enabled = true): LiveFeed {
+  const stored = useToken();
+  const token = enabled ? (tokenOverride === undefined ? stored : tokenOverride) : null;
   const [status, setStatus] = useState<LiveStatus>(token ? "connecting" : "no-token");
   const [decisions, setDecisions] = useState<DecisionEvent[]>([]);
   const [alerts, setAlerts] = useState<AlertEvent[]>([]);

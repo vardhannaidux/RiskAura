@@ -36,10 +36,14 @@ REASON_TEMPLATES: dict[str, Fmt] = {
     "new_device_large_amount": lambda v: "Large amount from a new device",
     "distance_km": lambda v: f"{_n(v)} km from the previous payment location",
     "travel_speed_kmh": lambda v: f"Implied travel speed of {_n(v)} km/h",
-    "secs_since_last": lambda v: f"Only {_n(v)} seconds since the previous payment",
+    # -1 is the "unknown / first seen" sentinel in the feature pipeline: say so instead of printing it
+    "secs_since_last": lambda v: ("First payment seen from this payer" if v < 0
+                                  else f"Only {_n(v)} seconds since the previous payment"),
     "is_first_time_payee": lambda v: "First payment to this payee",
-    "payee_account_age_days": lambda v: f"Payee account only {_n(v)} days old",
-    "payer_account_age_days": lambda v: f"Payer account only {_n(v)} days old",
+    "payee_account_age_days": lambda v: ("Payee account is brand new (no history)" if v < 0
+                                         else f"Payee account only {_n(v)} days old"),
+    "payer_account_age_days": lambda v: ("Payer account is brand new (no history)" if v < 0
+                                         else f"Payer account only {_n(v)} days old"),
     "payee_fanin_24h": lambda v: f"Payee received money from {_n(v)} different payers in 24 hours",
     "pin_attempts": lambda v: f"{_n(v)} UPI PIN attempts",
     "sim_changed_recently": lambda v: "SIM card changed recently",

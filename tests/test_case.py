@@ -83,3 +83,28 @@ def test_assign_moves_to_in_review(env):
     r = c.post("/v1/cases/C-T1/assign", headers=hdr("ana")).json()
     assert r["status"] == "IN_REVIEW" and r["assigned_to"] == "ana"
     assert c.get("/v1/cases?status=IN_REVIEW", headers=hdr("vic")).json()[0]["case_id"] == "C-T1"
+
+
+def test_live_consumer_opens_cases_and_feeds_investigation():
+    import asyncio
+    import json
+
+    from services.case.consumer import handle_live
+    from services.case.investigation import InMemoryInvestigationSource
+    from services.case.main import InMemoryCaseRepository
+
+    repo, inv = InMemoryCaseRepository(), InMemoryInvestigationSource()
+    raw = {"txn_id": "T9", "event_time": 1, "payer_id": "U1", "payee_id": "U2", "amount": 10.0, "device_id": "D1"}
+    dec = {"txn_id": "T9", "payer_id": "U1", "decided_at": 2, "decision": "REVIEW", "risk_score": 0.5,
+           "layer_scores": {}, "reason_codes": ["x"], "rules_fired": [], "model_version": "m",
+           "degraded": False, "latency_ms": 1.0}
+
+    async def go():
+        await handle_live("txn.raw", json.dumps(raw), repo, inv)
+        await handle_live("txn.decision", json.dumps(dec), repo, inv)
+        await handle_live("txn.raw", b"not json", repo, inv)
+        return await repo.get("C-T9")
+
+    case = asyncio.run(go())
+    assert case is not None and case.txn_id == "T9"
+    assert inv.transactions == [raw] and inv.decisions["T9"]["decision"] == "REVIEW"

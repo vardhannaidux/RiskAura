@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import Layout from "@/components/Layout";
+import { LiveProvider } from "@/lib/LiveProvider";
 import Attacks from "@/pages/Attacks";
 import Cases from "@/pages/Cases";
 import ControlRoom from "@/pages/ControlRoom";
@@ -11,6 +12,7 @@ import Transactions from "@/pages/Transactions";
 
 export default function App() {
   return (
+    <LiveProvider>
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<ControlRoom />} />
@@ -23,5 +25,6 @@ export default function App() {
         <Route path="overview" element={<Overview />} />
       </Route>
     </Routes>
+    </LiveProvider>
   );
 }

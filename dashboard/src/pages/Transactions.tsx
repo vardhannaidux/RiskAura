@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
+import { DecisionChip, ScoreBar } from "@/components/DecisionChip";
+import { EmptyState } from "@/components/EmptyState";
 import { LiveBadge } from "@/components/LiveBadge";
 import { SignIn } from "@/components/SignIn";
 import { CASE_API_URL } from "@/lib/cases";
@@ -9,26 +12,41 @@ const TONE = { APPROVE: "text-ok", REVIEW: "text-warn", DECLINE: "text-danger" }
 
 export function TransactionsTable({ feed }: { feed: LiveFeed }) {
   if (!feed.decisions.length) {
-    return <p className="text-sm text-muted-foreground">Waiting for decisions on txn.decision…</p>;
+    return (
+      <EmptyState title="Waiting for decisions on txn.decision…">
+        The table fills as transactions are scored. Launch a scenario to generate traffic.
+      </EmptyState>
+    );
   }
   return (
-    <table className="w-full text-left text-sm">
-      <thead className="text-muted-foreground">
-        <tr><th className="py-2">Txn</th><th>Payer</th><th>Decision</th><th>Score</th><th>Latency</th><th>Reasons</th></tr>
-      </thead>
-      <tbody>
-        {feed.decisions.map((d) => (
-          <tr key={d.txn_id} className="border-t border-border">
-            <td className="py-2">{d.txn_id}</td>
-            <td>{d.payer_id}</td>
-            <td className={cn("font-medium", TONE[d.decision])}>{d.decision}{d.degraded ? " (rules only)" : ""}</td>
-            <td>{d.risk_score.toFixed(2)}</td>
-            <td>{d.latency_ms.toFixed(0)} ms</td>
-            <td>{d.reason_codes.join(", ") || "—"}</td>
+    <div className="overflow-x-auto rounded-lg border border-border">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
+          <tr>
+            <th className="px-3 py-2">Txn</th><th className="px-3">Payer</th><th className="px-3">Decision</th>
+            <th className="px-3">Risk</th><th className="px-3">Latency</th><th className="px-3">Reasons</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {feed.decisions.map((d) => (
+            <tr key={d.txn_id} className="border-t border-border hover:bg-muted/30">
+              <td className="px-3 py-2 font-mono text-xs">{d.txn_id}</td>
+              <td className="px-3">
+                <Link to={`/investigate?account=${encodeURIComponent(d.payer_id)}`} className="text-primary hover:underline">
+                  {d.payer_id}
+                </Link>
+              </td>
+              <td className={cn("px-3", TONE[d.decision])}><DecisionChip decision={d.decision} degraded={d.degraded} /></td>
+              <td className="px-3"><ScoreBar score={d.risk_score} /></td>
+              <td className="px-3 tabular-nums">{d.latency_ms.toFixed(0)} ms</td>
+              <td className="max-w-md truncate px-3 text-muted-foreground" title={d.reason_codes.join(", ")}>
+                {d.reason_codes.join(", ") || "—"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

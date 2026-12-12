@@ -9,7 +9,9 @@ import { SAMPLE_INVESTIGATION } from "@/lib/investigation.sample";
 import Graph from "@/pages/Graph";
 import Investigation_ from "@/pages/Investigation";
 
-vi.mock("cytoscape", () => ({ default: vi.fn(() => ({ destroy: vi.fn() })) }));
+vi.mock("cytoscape", () => ({
+  default: vi.fn(() => ({ destroy: vi.fn(), layout: vi.fn(() => ({ run: vi.fn(), stop: vi.fn() })) })),
+}));
 
 const edge = (source: string, target: string) => ({ source, target });
 

@@ -6,6 +6,7 @@ produces the transactions (without ground-truth labels) to Kafka `txn.raw` keyed
 from __future__ import annotations
 
 import time
+import uuid
 from typing import Any
 
 import pandas as pd
@@ -81,12 +82,17 @@ def create_app(producer: EventProducer | None = None, simulator: Simulator | Non
             raise HTTPException(404, f"unknown scenario {scenario!r}")
         df = sim().inject(scenario, count=count)
         recs = records_for_stream(df, int(time.time() * 1000))
+        # The simulator numbers injected rows from 1 on every launch; make ids unique per launch so a new
+        # attack is never mistaken for a replay of an earlier one (cases and investigation key on txn_id).
+        launch_id = uuid.uuid4().hex[:6]
+        for r in recs:
+            r["txn_id"] = f"{r['txn_id'][:20]}A{launch_id}"
         producer_ = prod()
         for r in recs:
             producer_.produce(TOPIC_RAW, r["payer_id"], r)
         producer_.flush()
         return {"scenario": scenario, "incidents": count, "transactions": len(recs),
-                "txn_ids": [r["txn_id"] for r in recs][:20], "launched_by": p.username}
+                "txn_ids": [r["txn_id"] for r in recs][:500], "launched_by": p.username}
 
     return app
 
