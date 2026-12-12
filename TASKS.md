@@ -51,7 +51,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 - [x] **T11 — SHAP reason codes** (`ml/explain.py`)
   TreeSHAP top-3 contributions → plain-English reason codes via a mapping table (e.g. `payer_cnt_1m` high → "9 payments in 1 minute").
 
-- [ ] **T12 — Graph features + Louvain** (`ml/graph.py`)
+- [~] night/tasks-1 (run started 05:02 UTC) **T12 — Graph features + Louvain** (`ml/graph.py`)
   networkx graph payer–payee–device from a time window: PageRank, in/out degree, flow-through ratio (out/in amount), shortest path to known mule, Louvain communities; evaluate mule precision@100 against `accounts.parquet` (`is_mule`).
 
 - [ ] **T13 — GraphSAGE mule classifier** (`ml/gnn.py`)
