@@ -8,6 +8,7 @@ export const NAV = [
   { to: "/graph", label: "Mule rings" },
   { to: "/models", label: "Models" },
   { to: "/attacks", label: "Attack launcher" },
+  { to: "/overview", label: "Overview" },
 ] as const;
 
 export default function Layout() {

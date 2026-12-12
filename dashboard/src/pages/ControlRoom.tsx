@@ -1,3 +1,4 @@
+import { AlertList } from "@/components/AlertList";
 import { AttackLauncher } from "@/components/AttackLauncher";
 import { LiveBadge } from "@/components/LiveBadge";
 import { MapView } from "@/components/MapView";
@@ -32,11 +33,7 @@ export default function ControlRoom() {
         <Card>
           <CardHeader><CardTitle>Alerts</CardTitle></CardHeader>
           <CardContent>
-            <ul className="space-y-1 text-sm">
-              {feed.alerts.slice(0, 10).map((a) => (
-                <li key={a.alert_id}><span className="font-medium">{a.severity}</span> · {a.summary}</li>
-              ))}
-            </ul>
+            <AlertList alerts={feed.alerts.slice(0, 10)} />
           </CardContent>
         </Card>
       )}
