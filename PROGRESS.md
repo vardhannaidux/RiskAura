@@ -29,6 +29,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T41 data-quality checks (cloud)
 - `ml/quality.py`: pandas fallback (Great Expectations not installed on this stack): no nulls in key fields, amount > 0, fraud rate in band, per-payer event-time monotonic, and a point-in-time leakage check (early rows' features unchanged when later rows are added). Run in `ml/evaluate.run` and in `ml.retrain.build_features_step` (the Airflow DAG's feature task), which raises `QualityError` on failure. Tests in `tests/test_quality.py`.
 
+## 2026-12-12 — T42 public benchmarks (cloud)
+- `ml/benchmarks.py`: PaySim (`RISKAURA_PAYSIM_CSV`) and IEEE-CIS (`RISKAURA_IEEE_DIR`) loaders mapped onto the simulator column set (no device/geo in PaySim or IEEE: device = payer id / DeviceInfo, lat/lon 0), chronological 70/15/15 split, LightGBM, PR-AUC; `python -m ml.benchmarks paysim|ieee`. CSVs never committed (`reports/benchmarks/` ignored). Tests use tiny CSVs written in the test.
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:
