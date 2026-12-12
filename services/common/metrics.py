@@ -22,6 +22,7 @@ SHADOW_AGREEMENT = Counter("riskaura_shadow_agreement_total", "Champion vs chall
 SHADOW_SCORE = Histogram("riskaura_shadow_score", "Challenger (shadow) risk score",
                          buckets=(0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0))
 SHADOW_ERRORS = Counter("riskaura_shadow_errors_total", "Shadow model failures", ["service"])
+SCORE_PSI = Gauge("riskaura_score_psi", "Population stability index of the risk score vs reference window")
 CONSUMER_LAG = Gauge("riskaura_consumer_lag", "Kafka consumer lag", ["service", "topic", "partition"])
 
 
