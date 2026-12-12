@@ -230,7 +230,7 @@ def test_p99_latency_with_fake_layers_is_low():
 
 
 # ---------- T28: shadow deployment ----------
-from services.scoring.shadow import agreement_report, shadow_decision  # noqa: E402
+from services.scoring.shadow import agreement_report, shadow_decision
 
 
 def shadow_engine(champ_p: float, chal_p: float | None, chal_raises: bool = False) -> ScoringEngine:
