@@ -88,7 +88,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 
 Spec feature numbers in brackets. Every task: unit tests that run without Docker, `ruff` clean, one PROGRESS line.
 
-- [ ] **T35 — Concept-drift injector** [5] (`simulator/drift.py`, CLI flag): over N days, slowly shift fraud behaviour (amount mix, hour, channel, payee age) at a set rate. Test: PSI of the shifted features rises with the drift rate.
+- [~] cloud (started 11:53) **T35 — Concept-drift injector** [5] (`simulator/drift.py`, CLI flag): over N days, slowly shift fraud behaviour (amount mix, hour, channel, payee age) at a set rate. Test: PSI of the shifted features rises with the drift rate.
 - [ ] **T36 — Drift reports + drift-triggered retraining** [40, 43] (`ml/drift_report.py`): PSI and KS per feature plus prediction drift, written as JSON and HTML (Evidently if it installs on 3.12, otherwise plain pandas/scipy). `POST /internal/alertmanager` on `FeatureDriftPSI` triggers the Airflow `retrain` DAG through its REST API (URL/credentials from settings, no-op when unset). Tests mock HTTP.
 - [ ] **T37 — Validation gate + one-command rollback** [37, 39] (`ml/registry_mlflow.py`, `ml/cli.py rollback`): promotion needs the challenger to beat the champion on PR-AUC **and** expected cost on the same frozen test week; `rollback` sets the previous version back to Production and writes an audit record. Tests with a fake registry.
 - [ ] **T38 — Training–serving skew check** [20] (`ml/skew.py`): for a sample of txn_ids, compare online features (Redis store) with offline features (`ml/features_offline.py`) and report per-feature mismatch rate; fail above a tolerance. Tests with fakeredis/dict store.
