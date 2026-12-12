@@ -29,6 +29,7 @@ from services.common.models import Transaction
 from services.common.settings import get_settings
 from services.scoring.combiner import Combiner
 from services.scoring.engine import Layers, ScoringEngine
+from services.scoring.model_health_api import mount_model_health
 from services.scoring.rules import Rule, RulesEngine
 
 SERVICE = "scoring"
@@ -250,6 +251,7 @@ def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventP
         M.DECISION_LATENCY.observe(time.perf_counter() - t0)
         return decision
 
+    mount_model_health(app)
     M.mount_metrics(app)
     return app
 

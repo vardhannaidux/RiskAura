@@ -21,6 +21,7 @@ import pandas as pd
 from ml.features_offline import build_features
 from ml.graph import evaluate_mule_precision
 from ml.graph_features import GRAPH_COLUMNS
+from ml.model_health import champion_challenger, curves_block
 from ml.quality import assert_quality, report_as_dict, run_checks
 from ml.thresholds import find_thresholds, total_cost
 from ml.train_anomaly import AutoencoderLayer, IForestLayer, unseen_fraud_experiment
@@ -176,6 +177,8 @@ def run(cfg: SimConfig, n_estimators: int = 300, ae_epochs: int = 15, gnn: bool 
         "thresholds": asdict(th),
         "test": decision_costs(yt, amt_t, ct_final, th.review, th.decline),
     }
+    out["curves"] = curves_block(yt.astype(int), ct_final, test_scores["gbm"], th.review)
+    out["champion_challenger"] = champion_challenger(layers, best)
     out["baselines"] = {
         "approve_all": decision_costs(yt, amt_t, np.zeros(len(yt)), 1.1, 1.1),
         "rules_only": decision_costs(yt, amt_t, np.where(rt_action == 2, 1.0, np.where(rt_action == 1, 0.5, 0.0)),
