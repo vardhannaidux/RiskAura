@@ -37,3 +37,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - T14 done: services/case (queue by uncertainty priority, assign/label endpoints, labels topic, append-only audit via repository interface; in-memory repo, Postgres repo + decision consumer still to do). Decision: only REVIEW decisions open cases.
 - T15 done: services/realtime (Hub with bounded per-client queues, /ws with JWT query token + topic filter, Kafka source injectable; Kafka consumer path untested without a broker).
 - T16 done: simulator/api.py (POST /v1/attacks/{scenario}?count=, analyst role, shifts event times to now, strips labels, produces to txn.raw; all 12 scenarios validated against Transaction).
+- T17 done: airflow/dags/retrain.py (thin DAG, Airflow not installed so only AST-checked) + ml/retrain.py (features -> train -> compare champion re-scored on same test set -> register; FileRegistry, MLflow registry adapter still to do).
