@@ -30,6 +30,9 @@ def test_small_end_to_end_report():
     res = run(cfg, n_estimators=20, ae_epochs=2, gnn=False, log=lambda _m: None)
     assert res["data"]["fraud"] > 0 and res["split"]["test_fraud"] > 0
     assert set(res["layers"]) >= {"rules", "gbm_lightgbm", "isolation_forest", "autoencoder"}
+    # T39: the combiner's GBM is the one with the best validation PR-AUC, and the GBM sees graph features
+    gbm_valid = {m: res["layers"][f"gbm_{m}"]["valid_pr_auc"] for m in ("lightgbm", "xgboost", "catboost")}
+    assert res["gbm_selected"] == max(gbm_valid, key=gbm_valid.get)
     # combined engine must beat approving everything on cost
     assert res["combined"]["test"]["cost_inr"] < res["baselines"]["approve_all"]["cost_inr"]
     md = to_markdown(res)

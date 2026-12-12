@@ -34,9 +34,12 @@ def time_split(feats: pd.DataFrame, train_days: int = 42, valid_days: int = 7
 
 def make_model(name: str, pos_weight: float, seed: int = 0, n_estimators: int = 200) -> Any:
     if name == "lightgbm":
+        # No scale_pos_weight: at ~0.3% fraud, LightGBM with the ~370x weight learns almost nothing
+        # (validation PR-AUC 0.08 vs 0.90 unweighted, measured on the 8k-user simulator). Isotonic
+        # calibration on validation restores probabilities, so weighting is not needed.
         from lightgbm import LGBMClassifier
         return LGBMClassifier(n_estimators=n_estimators, learning_rate=0.05, num_leaves=31,
-                              scale_pos_weight=pos_weight, random_state=seed, verbose=-1, n_jobs=2)
+                              random_state=seed, verbose=-1, n_jobs=2)
     if name == "xgboost":
         from xgboost import XGBClassifier
         return XGBClassifier(n_estimators=n_estimators, learning_rate=0.05, max_depth=6,
@@ -92,6 +95,13 @@ def fit_calibrated(name: str, train: pd.DataFrame, valid: pd.DataFrame, features
     return CalibratedGBM(model, iso, features)
 
 
+def select_best(valid_pr_auc: dict[str, float]) -> str:
+    """Name of the model with the highest validation PR-AUC (ties: first in ``MODELS`` order)."""
+    if not valid_pr_auc:
+        raise ValueError("no models to choose from")
+    return max(valid_pr_auc, key=lambda k: (valid_pr_auc[k], -MODELS.index(k) if k in MODELS else 0))
+
+
 def train_all(feats: pd.DataFrame, models: tuple[str, ...] = MODELS, train_days: int = 42,
               valid_days: int = 7, n_estimators: int = 200, tracking_uri: str | None = None,
               out_dir: str | Path | None = None, seed: int = 0) -> dict[str, dict[str, float]]:
@@ -110,6 +120,8 @@ def train_all(feats: pd.DataFrame, models: tuple[str, ...] = MODELS, train_days:
             metrics = evaluate(yt, cal.predict_proba(test))
             raw_metrics = evaluate(yt, cal.raw(test))
             metrics["pr_auc_uncalibrated"] = raw_metrics["pr_auc"]
+            metrics["valid_pr_auc"] = evaluate(valid["label_is_fraud"].to_numpy(dtype=int),
+                                               cal.predict_proba(valid))["pr_auc"]
             mlflow.log_params({"model": name, "n_estimators": n_estimators, "train_rows": len(train),
                                "valid_rows": len(valid), "test_rows": len(test), "seed": seed})
             mlflow.log_metrics(metrics)
@@ -131,6 +143,7 @@ def main() -> None:
     feats = build_features(load_transactions(args.data), accounts)
     res = train_all(feats, tuple(args.models), out_dir=args.out)
     print(json.dumps(res, indent=2))
+    print(f"selected by validation PR-AUC: {select_best({k: v['valid_pr_auc'] for k, v in res.items()})}")
 
 
 if __name__ == "__main__":

@@ -69,8 +69,11 @@ def _fanin(payers: np.ndarray, ts: np.ndarray) -> np.ndarray:
     return out
 
 
-def build_features(txns: pd.DataFrame, accounts: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Return txn_id, event_time, label columns (if present) and every name in FEATURE_NAMES."""
+def build_features(txns: pd.DataFrame, accounts: pd.DataFrame | None = None, graph: bool = False) -> pd.DataFrame:
+    """Return txn_id, event_time, label columns (if present) and every name in FEATURE_NAMES.
+
+    ``graph=True`` adds the point-in-time graph features (``ml.graph_features.GRAPH_COLUMNS``).
+    """
     df = txns.copy()
     df["_ts"] = to_epoch_ms(df["event_time"])
     df = df.sort_values("_ts", kind="stable").reset_index(drop=True)
@@ -156,6 +159,13 @@ def build_features(txns: pd.DataFrame, accounts: pd.DataFrame | None = None) -> 
     f["is_refund"] = (tt == "REFUND").astype(float)
     f["payee_is_merchant"] = (df["payee_type"] == "MERCHANT").astype(float)
 
+    if graph:
+        from ml.graph_features import GRAPH_COLUMNS, graph_feature_frame
+
+        f = pd.concat([f, graph_feature_frame(df)], axis=1)
+        cols = [*FEATURE_NAMES, *GRAPH_COLUMNS]
+    else:
+        cols = list(FEATURE_NAMES)
     meta = [c for c in ("txn_id", "event_time", "payer_id", "payee_id", "label_is_fraud", "label_scenario")
             if c in df.columns]
-    return pd.concat([df[meta], f[FEATURE_NAMES]], axis=1)
+    return pd.concat([df[meta], f[cols]], axis=1)

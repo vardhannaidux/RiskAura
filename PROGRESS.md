@@ -18,6 +18,11 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T38 training-serving skew check (cloud)
 - `ml/skew.py`: replays txns through `OnlineFeatureStore` (event-time order) and compares sampled txn_ids with `build_features` per feature; fails if any feature mismatch rate > 0.1%. CLI `python -m ml.skew --redis-url .../15` refuses a non-empty DB. Tests with fakeredis, including an injected serving bug that must fail.
 
+## 2026-12-12 — T39 graph features + better GBM choice (cloud)
+- `ml/graph_features.py`: point-in-time graph features (PageRank, in/out degree, flow-through, hops to known mules) per payer and payee; graph and known mules built only from earlier days. `build_features(graph=True)`; used by `ml/evaluate.py`. Offline only: the Redis scorer keeps `FEATURE_NAMES`, so the served model does not use them yet.
+- LightGBM root cause of 0.36 vs 0.99: `scale_pos_weight` (~370 at 0.27% fraud) broke it. Removed for LightGBM (measured 0.08 with weight vs 0.93 without, 8k-user sim); calibration handles probabilities.
+- `ml/train_gbm.select_best` picks the GBM by validation PR-AUC; `evaluate.run` feeds that model to the combiner (`gbm_selected`). Cost: graph features take ~30 s for 28 days / 8k users (per-day rebuild).
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:

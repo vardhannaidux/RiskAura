@@ -20,9 +20,11 @@ import pandas as pd
 
 from ml.features_offline import build_features
 from ml.graph import evaluate_mule_precision
+from ml.graph_features import GRAPH_COLUMNS
 from ml.thresholds import find_thresholds, total_cost
 from ml.train_anomaly import AutoencoderLayer, IForestLayer, unseen_fraud_experiment
-from ml.train_gbm import MODELS, evaluate, fit_calibrated, time_split
+from ml.train_gbm import MODELS, evaluate, fit_calibrated, select_best, time_split
+from services.feature.features import FEATURE_NAMES
 from services.scoring.combiner import Combiner
 from services.scoring.rules import Rule, RulesEngine
 from simulator.config import SimConfig
@@ -105,7 +107,7 @@ def run(cfg: SimConfig, n_estimators: int = 300, ae_epochs: int = 15, gnn: bool 
     log(f"  {len(txns):,} txns, {out['data']['fraud']:,} fraud ({out['data']['fraud_rate']:.3%})")
 
     log("building features ...")
-    feats = build_features(txns, accounts)
+    feats = build_features(txns, accounts, graph=True)
     train, valid, test = time_split(feats)
     out["split"] = {"train": len(train), "valid": len(valid), "test": len(test),
                     "test_fraud": int(test["label_is_fraud"].sum())}
@@ -124,14 +126,23 @@ def run(cfg: SimConfig, n_estimators: int = 300, ae_epochs: int = 15, gnn: bool 
     valid_scores["rules"], test_scores["rules"] = rv, rt
     layers["rules"] = evaluate(yt.astype(int), rt) | {"fires_pct": float((rt > 0).mean())}
 
+    gbm_features = [*FEATURE_NAMES, *GRAPH_COLUMNS]
+    valid_pr: dict[str, float] = {}
+    gbm_by_name: dict[str, tuple[Any, np.ndarray, np.ndarray]] = {}
     for name in MODELS:
         log(f"gbm {name} ...")
         t = time.time()
-        cal = fit_calibrated(name, train, valid, n_estimators=n_estimators)
-        p = cal.predict_proba(test)
-        layers[f"gbm_{name}"] = evaluate(yt.astype(int), p) | {"train_seconds": round(time.time() - t, 1)}
-        if name == "lightgbm":
-            test_scores["gbm"], valid_scores["gbm"] = p, cal.predict_proba(valid)
+        cal = fit_calibrated(name, train, valid, features=gbm_features, n_estimators=n_estimators)
+        p, pv = cal.predict_proba(test), cal.predict_proba(valid)
+        valid_pr[name] = evaluate(yv.astype(int), pv)["pr_auc"]
+        layers[f"gbm_{name}"] = evaluate(yt.astype(int), p) | {"train_seconds": round(time.time() - t, 1),
+                                                               "valid_pr_auc": valid_pr[name]}
+        gbm_by_name[name] = (cal, p, pv)
+    # the combiner takes the GBM with the best *validation* PR-AUC (never the test week)
+    best = select_best(valid_pr)
+    _, p_best, pv_best = gbm_by_name[best]
+    test_scores["gbm"], valid_scores["gbm"] = p_best, pv_best
+    out["gbm_selected"] = best
 
     log("anomaly layers ...")
     legit = train[~train["label_is_fraud"].astype(bool)]
