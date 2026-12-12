@@ -1,4 +1,6 @@
-Phase 7 (T35-T56) queued on night/tasks-3: remaining spec features. Phase 6 done.
+PHASE 7 DONE (cloud part)
+
+Cloud agent finished T35-T50 on night/tasks-3 (T51-T56 are left to the local agent). Phase 6 done.
 
 # Progress
 
