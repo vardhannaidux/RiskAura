@@ -52,3 +52,6 @@ catboost_info/
 reports/eval/run.log
 reports/drift/
 reports/benchmarks/
+/data/models/
+reports/train/
+reports/eval/metrics.json

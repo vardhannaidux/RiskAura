@@ -85,3 +85,24 @@ Full tables and caveats: [docs/evaluation.md](docs/evaluation.md). Latency/throu
 - Unseen fraud: with `synthetic_identity` held out of GBM training, the GBM still flags 88.9% at a 1% review rate.
 - Mule accounts: graph heuristic precision@100 = 52% against a 1.4% base rate.
 - These are simulator numbers: the simulated fraud is easier to separate than real fraud (see caveats).
+
+## Reproducible pipeline (DVC)
+
+`dvc.yaml` runs four stages, each a plain CLI command, with hyperparameters in `params.yaml`:
+
+| Stage | Command | Output |
+|---|---|---|
+| simulate | `python -m simulator.cli generate` | `data/simulated/` |
+| features | `python -m ml.pipeline features` (data-quality gate, point-in-time graph features) | `data/processed/features.parquet` |
+| train | `python -m ml.pipeline train` (LightGBM by default) | `data/models/`, `reports/train/metrics.json` |
+| evaluate | `python -m ml.pipeline evaluate` (test PR-AUC and expected cost) | `reports/eval/metrics.json` |
+
+```bash
+pip install -e '.[ml]' dvc      # DVC is not in the extras; install it for `dvc repro`
+dvc init                        # once per clone
+dvc repro                       # runs only the stages whose inputs changed
+dvc exp run -S train.trees=400  # try a parameter change as an experiment
+```
+
+Without DVC, run the same commands by hand in the order above. `tests/test_dvc_pipeline.py` checks that
+every stage references real modules and flags, and runs the stage functions end to end on a tiny simulation.

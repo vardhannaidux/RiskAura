@@ -1,0 +1,17 @@
+# Hyperparameters for the DVC stages in dvc.yaml. Change a value, then `dvc repro`.
+simulate:
+  users: 50000
+  days: 56
+  seed: 42
+  camouflage: 0.0
+features:
+  graph: true
+train:
+  model: lightgbm
+  train_days: 42
+  valid_days: 7
+  trees: 200
+  seed: 0
+evaluate:
+  train_days: 42
+  valid_days: 7

@@ -1,0 +1,52 @@
+# Reproducible pipeline: simulate -> features -> train -> evaluate (T47).
+# Run with `dvc repro` (after `dvc init` and installing dvc). Parameters come from params.yaml.
+stages:
+  simulate:
+    cmd: python -m simulator.cli generate --users ${simulate.users} --days ${simulate.days} --seed ${simulate.seed} --camouflage ${simulate.camouflage} --out data/simulated
+    deps:
+      - simulator
+    params:
+      - simulate
+    outs:
+      - data/simulated
+
+  features:
+    cmd: python -m ml.pipeline features --data data/simulated --out data/processed/features.parquet --graph ${features.graph}
+    deps:
+      - ml/pipeline.py
+      - ml/features_offline.py
+      - ml/graph_features.py
+      - ml/quality.py
+      - data/simulated
+    params:
+      - features
+    outs:
+      - data/processed/features.parquet
+
+  train:
+    cmd: python -m ml.pipeline train --features data/processed/features.parquet --model-out data/models/${train.model}.joblib --metrics-out reports/train/metrics.json --model ${train.model} --train-days ${train.train_days} --valid-days ${train.valid_days} --trees ${train.trees} --seed ${train.seed}
+    deps:
+      - ml/pipeline.py
+      - ml/train_gbm.py
+      - data/processed/features.parquet
+    params:
+      - train
+    outs:
+      - data/models
+    metrics:
+      - reports/train/metrics.json:
+          cache: false
+
+  evaluate:
+    cmd: python -m ml.pipeline evaluate --features data/processed/features.parquet --model data/models/${train.model}.joblib --metrics-out reports/eval/metrics.json --train-days ${evaluate.train_days} --valid-days ${evaluate.valid_days}
+    deps:
+      - ml/pipeline.py
+      - ml/retrain.py
+      - data/processed/features.parquet
+      - data/models
+    params:
+      - evaluate
+      - train.model
+    metrics:
+      - reports/eval/metrics.json:
+          cache: false
