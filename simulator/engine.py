@@ -10,6 +10,7 @@ import pandas as pd
 
 from .agents import Population
 from .config import SimConfig
+from .drift import apply_fraud_drift
 from .normal import COLUMNS, normal_day
 from .scenarios import SCENARIOS, ScenarioContext
 
@@ -26,11 +27,14 @@ class Simulator:
         if scenario not in SCENARIOS:
             raise KeyError(f"unknown scenario {scenario!r}; choose from {sorted(SCENARIOS)}")
         d = self.cfg.start + timedelta(days=day_idx)
-        ctx = ScenarioContext(self.pop, d, self.rng, drift=self.cfg.drift(day_idx))
+        strength = self.cfg.drift(day_idx)
+        ctx = ScenarioContext(self.pop, d, self.rng, drift=strength)
         for _ in range(count):
             SCENARIOS[scenario](ctx)
         self.extra_accounts.extend(ctx.new_accounts)
-        return pd.DataFrame(ctx.rows, columns=COLUMNS).sort_values("event_time", ignore_index=True)
+        rows = pd.DataFrame(ctx.rows, columns=COLUMNS)
+        rows = apply_fraud_drift(rows, strength, self.rng, self.pop.mules)
+        return rows.sort_values("event_time", ignore_index=True)
 
     def day(self, day_idx: int) -> pd.DataFrame:
         d = self.cfg.start + timedelta(days=day_idx)
@@ -40,7 +44,8 @@ class Simulator:
             for _ in range(self.rng.poisson(rate * self.cfg.scale())):
                 SCENARIOS[name](ctx)
         self.extra_accounts.extend(ctx.new_accounts)
-        fraud = pd.DataFrame(ctx.rows, columns=COLUMNS)
+        fraud = apply_fraud_drift(pd.DataFrame(ctx.rows, columns=COLUMNS), self.cfg.drift(day_idx),
+                                  self.rng, self.pop.mules)
         out = pd.concat([legit, fraud], ignore_index=True) if len(fraud) else legit
         out["event_time"] = pd.to_datetime(out["event_time"]).dt.floor("ms")
         out["label_is_fraud"] = out["label_is_fraud"].astype(bool)

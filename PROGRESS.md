@@ -5,6 +5,9 @@ Phase 7 (T35-T56) queued on night/tasks-3: remaining spec features. Phase 6 done
 Single source of truth for where the build is. Any agent (Claude Code, Jules) must read this first and update it before finishing.
 
 
+## 2026-12-12 — T35 concept-drift injector (cloud)
+- `simulator/drift.py` `apply_fraud_drift`: fraud rows drift with probability = strength across amount mix, hour (+8 h max, same day), APP->INTENT channel and payee = aged mule (>=120 days). Wired into `Simulator.day`/`inject`; `SimConfig.drift_rate` + CLI `--drift-rate`. Tests: `tests/test_sim_drift.py` (PSI of amount/hour rises with strength).
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:

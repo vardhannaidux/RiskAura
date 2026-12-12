@@ -79,6 +79,7 @@ class SimConfig:
     # Concept drift (feature 5): from this day on, fraud behaviour shifts gradually.
     drift_start_day: int | None = None
     drift_full_after_days: int = 14
+    drift_rate: float | None = None     # fraction of full drift gained per day; overrides drift_full_after_days
 
     @property
     def merchants(self) -> int:
@@ -95,4 +96,5 @@ class SimConfig:
         """0.0 = original fraud behaviour, 1.0 = fully drifted."""
         if self.drift_start_day is None or day_idx < self.drift_start_day:
             return 0.0
-        return min(1.0, (day_idx - self.drift_start_day + 1) / self.drift_full_after_days)
+        rate = self.drift_rate if self.drift_rate is not None else 1.0 / self.drift_full_after_days
+        return min(1.0, (day_idx - self.drift_start_day + 1) * rate)
