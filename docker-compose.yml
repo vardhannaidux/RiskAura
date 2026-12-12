@@ -93,7 +93,7 @@ services:
     profiles: ["services", "all"]
     env_file: .env
     environment: { OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}", KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres,
-                   SCORING_URL: "http://scoring:8000" }
+                   SCORING_URL: "http://scoring:8000", WEB_CONCURRENCY: "${GATEWAY_WORKERS:-6}" }
     ports: ["8000:8000"]
 
   feature:
@@ -115,7 +115,8 @@ services:
     profiles: ["services", "all"]
     env_file: .env
     environment: { OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}", KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres, MLFLOW_TRACKING_URI: "http://mlflow:5000", SCORING_CONSUMER: "1",
-                   MODEL_DIR: /app/models }
+                   MODEL_DIR: /app/models,
+                   WEB_CONCURRENCY: "${SCORING_WORKERS:-6}" }   # uvicorn workers; each also runs a txn.features consumer
     volumes: ["./models:/app/models:ro"]   # python -m ml.export_models --out models
     ports: ["8002:8000"]
 
@@ -149,6 +150,13 @@ services:
     environment: { KAFKA_BOOTSTRAP: "kafka:29092", POSTGRES_HOST: postgres }
     command: ["uvicorn", "simulator.api:app", "--host", "0.0.0.0", "--port", "8000"]
     ports: ["8006:8000"]
+
+  loadgen:   # Locust inside the Compose network: measures the services, not Windows port forwarding
+    build: { context: ., dockerfile: infra/docker/service.Dockerfile, args: { SERVICE: gateway, EXTRAS: "services,dev" } }
+    profiles: ["load"]
+    environment: { PYTHONPATH: /app }
+    volumes: ["./load:/app/load:ro", "./reports/load:/app/reports/load"]
+    entrypoint: ["python", "-m", "load.run_load", "--host", "http://gateway:8000", "--processes", "4"]
 
   # ---------------- mlops ----------------
   mlflow:

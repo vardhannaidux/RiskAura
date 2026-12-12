@@ -19,6 +19,7 @@ from pydantic import BaseModel, ValidationError
 from services.common import metrics as M
 from services.common import tracing
 from services.common.auth import Principal, UserStore, login, require_role
+from services.common.cors import add_cors
 from services.common.events import TOPIC_DLQ, TOPIC_RAW, EventProducer, KafkaEventProducer
 from services.common.idempotency import IdempotencyGuard
 from services.common.logging import log_event, setup_logging
@@ -86,6 +87,7 @@ def create_app(producer: EventProducer | None = None, redis=None, scorer: Scorer
                  users=users, limiter=limiter or TokenBucketLimiter(s.rate_limit_per_second,
                                                                     s.rate_limit_burst))
     app = FastAPI(title="Risk Aura gateway", version="0.1.0", lifespan=lifespan)
+    add_cors(app)
     M.mount_metrics(app)
 
     async def dependency_down(request: Request, exc: Exception) -> JSONResponse:

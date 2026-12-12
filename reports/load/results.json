@@ -1,0 +1,74 @@
+[
+  {
+    "target_rps": 100,
+    "users": 20,
+    "endpoint": "POST /v1/score",
+    "requests": 2661,
+    "failures": 322,
+    "rps": 40.7,
+    "p50_ms": 56.0,
+    "p95_ms": 150.0,
+    "p99_ms": 200.0,
+    "avg_ms": 71.3
+  },
+  {
+    "target_rps": 100,
+    "users": 20,
+    "endpoint": "POST /v1/transactions",
+    "requests": 2677,
+    "failures": 0,
+    "rps": 41.0,
+    "p50_ms": 8.0,
+    "p95_ms": 32.0,
+    "p99_ms": 69.0,
+    "avg_ms": 15.0
+  },
+  {
+    "target_rps": 250,
+    "users": 50,
+    "endpoint": "POST /v1/score",
+    "requests": 6490,
+    "failures": 6427,
+    "rps": 100.9,
+    "p50_ms": 170.0,
+    "p95_ms": 300.0,
+    "p99_ms": 400.0,
+    "avg_ms": 193.7
+  },
+  {
+    "target_rps": 250,
+    "users": 50,
+    "endpoint": "POST /v1/transactions",
+    "requests": 6379,
+    "failures": 0,
+    "rps": 99.2,
+    "p50_ms": 28.0,
+    "p95_ms": 120.0,
+    "p99_ms": 230.0,
+    "avg_ms": 44.9
+  },
+  {
+    "target_rps": 500,
+    "users": 100,
+    "endpoint": "POST /v1/score",
+    "requests": 6753,
+    "failures": 6753,
+    "rps": 100.1,
+    "p50_ms": 270.0,
+    "p95_ms": 580.0,
+    "p99_ms": 780.0,
+    "avg_ms": 323.2
+  },
+  {
+    "target_rps": 500,
+    "users": 100,
+    "endpoint": "POST /v1/transactions",
+    "requests": 6921,
+    "failures": 0,
+    "rps": 102.6,
+    "p50_ms": 94.0,
+    "p95_ms": 330.0,
+    "p99_ms": 480.0,
+    "avg_ms": 144.3
+  }
+]

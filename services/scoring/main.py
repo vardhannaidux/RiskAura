@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from services.common import metrics as M
 from services.common import tracing
+from services.common.cors import add_cors
 from services.common.events import TOPIC_DECISION, TOPIC_DLQ, TOPIC_FEATURES, EventProducer
 from services.common.kafka_commit import commit_with_retry
 from services.common.logging import log_event, setup_logging
@@ -246,6 +247,7 @@ def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventP
                 worker.join(timeout=5)
 
     app = FastAPI(title="RiskAura scoring", lifespan=lifespan)
+    add_cors(app)
     app.state.runtime = state   # engine, producer, consumer thread (read by tests and /healthz)
 
     @app.get("/healthz")

@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     decision_review_threshold: float = 0.35
     decision_decline_threshold: float = 0.80
 
+    # Browser origins allowed to call the APIs (the Vite dashboard). Comma-separated; "*" allows any.
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
+
     rate_limit_per_second: float = 2000.0
     rate_limit_burst: int = 4000
 

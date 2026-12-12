@@ -69,6 +69,19 @@ def evaluate(y: np.ndarray, score: np.ndarray) -> dict[str, float]:
     return m
 
 
+def _fast_proba(model: Any, X: pd.DataFrame) -> np.ndarray | None:
+    """Positive-class probability straight from the booster, or None if this model type has no fast path."""
+    try:
+        name = type(model).__module__
+        if name.startswith("xgboost"):
+            return np.asarray(model.get_booster().inplace_predict(X.to_numpy(dtype=np.float32)), dtype=float)
+        if name.startswith("lightgbm"):
+            return np.asarray(model.booster_.predict(X.to_numpy(dtype=float)), dtype=float)
+    except Exception:  # noqa: BLE001 - fall back to predict_proba
+        return None
+    return None
+
+
 class CalibratedGBM:
     """A fitted booster plus an isotonic map from raw score to probability."""
 
@@ -76,6 +89,10 @@ class CalibratedGBM:
         self.model, self.iso, self.features = model, iso, features
 
     def raw(self, X: pd.DataFrame) -> np.ndarray:
+        if len(X) <= 64:   # serving path: skip the sklearn-wrapper overhead (~10 ms a call for XGBoost)
+            fast = _fast_proba(self.model, X[self.features])
+            if fast is not None:
+                return fast
         return self.model.predict_proba(X[self.features])[:, 1]
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:

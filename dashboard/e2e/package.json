@@ -1,0 +1,13 @@
+{
+  "name": "riskaura-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Playwright end-to-end tests against the running Compose stack (kept apart from the dashboard's own dependencies).",
+  "scripts": {
+    "test": "playwright test",
+    "install-browser": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

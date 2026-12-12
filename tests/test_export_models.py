@@ -28,3 +28,21 @@ def test_exported_models_load_into_the_scoring_engine(tmp_path):
     assert "R005" in d["rules_fired"]
     if d["decision"] != "APPROVE":     # reason codes come from SHAP on the unwrapped tree model
         assert d["reason_codes"]
+
+
+def test_serving_fast_paths_match_the_libraries(tmp_path):
+    """Fast single-row paths (booster inplace predict, tree-walk Isolation Forest) give identical scores."""
+    import joblib
+    import numpy as np
+    import pandas as pd
+
+    base = SimConfig().scenario_rates
+    cfg = SimConfig(n_users=600, days=21, seed=9, scenario_rates={k: v * 10 for k, v in base.items()})
+    export(cfg, tmp_path, n_estimators=15, log=lambda _m: None)
+    gbm, anomaly = joblib.load(tmp_path / "gbm.joblib"), joblib.load(tmp_path / "anomaly.joblib")
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame(rng.random((30, len(gbm.features))) * 20, columns=gbm.features)
+    np.testing.assert_allclose(gbm.raw(X), gbm.model.predict_proba(X)[:, 1], rtol=1e-6)
+    Xa = pd.DataFrame(rng.random((30, len(anomaly.features))) * 20, columns=anomaly.features)
+    np.testing.assert_allclose(anomaly._fast_iforest(Xa), anomaly.layer.score(Xa), rtol=1e-9)
+    assert anomaly.layer.model.n_jobs == 1

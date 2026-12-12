@@ -20,6 +20,7 @@ from services.case.investigation import (
 )
 from services.common import metrics as M
 from services.common.auth import Principal, UserStore, login, require_role
+from services.common.cors import add_cors
 from services.common.events import TOPIC_LABELS, EventProducer, KafkaEventProducer
 from services.common.logging import setup_logging
 from services.common.models import AnalystLabel
@@ -146,6 +147,7 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
     investigation = investigation or InMemoryInvestigationSource()
     state: dict[str, Any] = {"producer": producer, "users": users}
     app = FastAPI(title="Risk Aura case service", version="0.1.0")
+    add_cors(app)
     M.mount_metrics(app)
 
     def prod() -> EventProducer:

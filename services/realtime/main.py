@@ -28,6 +28,7 @@ from fastapi import (
 from services.common import metrics as M
 from services.common import retrain_trigger
 from services.common.auth import ROLE_RANK, decode_token
+from services.common.cors import add_cors
 from services.common.events import TOPIC_ALERTS, TOPIC_DECISION
 from services.common.logging import setup_logging
 from services.common.settings import get_settings
@@ -138,6 +139,7 @@ def create_app(source: Source | None = None, hub: Hub | None = None) -> FastAPI:
             await state["task"]
 
     app = FastAPI(title="Risk Aura realtime service", version="0.1.0", lifespan=lifespan)
+    add_cors(app)
     app.state.hub = hub
     M.mount_metrics(app)
 

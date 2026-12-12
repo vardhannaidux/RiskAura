@@ -55,10 +55,22 @@ def reason_text(feature: str, value: float) -> str:
     return fmt(value) if fmt else f"{feature} = {_n(value)}"
 
 
+_EXPLAINERS: dict[int, tuple[Any, Any]] = {}
+
+
+def _explainer(model: Any) -> Any:
+    """One TreeExplainer per model object: building it parses every tree (~100 ms), so never per request."""
+    hit = _EXPLAINERS.get(id(model))
+    if hit is None or hit[0] is not model:
+        import shap
+        hit = (model, shap.TreeExplainer(model))
+        _EXPLAINERS[id(model)] = hit
+    return hit[1]
+
+
 def shap_values(model: Any, X: pd.DataFrame) -> np.ndarray:
     """(n_rows, n_features) SHAP values for the positive class of a fitted tree model."""
-    import shap
-    sv = shap.TreeExplainer(model).shap_values(X)
+    sv = _explainer(model).shap_values(X)
     if isinstance(sv, list):          # older shap: one array per class
         sv = sv[-1]
     sv = np.asarray(sv)

@@ -74,7 +74,7 @@ UPI-PIN testing · account takeover · SIM-swap takeover · impossible travel ·
 ## Measured results
 
 From `python -m ml.evaluate` (50,000 simulated users, 8 weeks, 4.2M transactions, 0.23% fraud; test = week 8).
-Full tables and caveats: [docs/evaluation.md](docs/evaluation.md). Latency/throughput (Locust) not measured yet.
+Full tables and caveats: [docs/evaluation.md](docs/evaluation.md). Latency and throughput: see "Load test" below.
 
 | Policy (test week) | Cost (₹) | Fraud caught | Review rate | False declines |
 |---|---|---|---|---|
@@ -126,3 +126,32 @@ consumer stops); the scoring container shipped with no models, so every decision
 SHAP reason codes failed on the calibrated model wrapper; the simulator could emit self-payments.
 Not yet covered from the spec: computing features from PostgreSQL while Redis is down (today the
 pipeline waits for Redis instead), and the 5x traffic spike / autoscaling scenario.
+
+## Load test (Locust)
+
+`scripts/load.ps1` runs Locust in a container on the Compose network (`loadgen` service; from Windows the
+Docker port forwarding dominated every number). Half the requests are `POST /v1/score` (synchronous decision),
+half `POST /v1/transactions` (202, scored through Kafka). One 16 GB, 12-core laptop running the whole stack
+(6 gateway and 6 scoring workers), 60 s per step, 2026-12-12:
+
+| Target req/s | Endpoint | Achieved req/s | p50 ms | p95 ms | p99 ms | Failed |
+|---|---|---|---|---|---|---|
+| 100 | POST /v1/score | 40.7 | 56 | 150 | 200 | 12.1% (degraded) |
+| 100 | POST /v1/transactions | 41.0 | 8 | 32 | 69 | 0% |
+| 250 | POST /v1/score | 100.9 | 170 | 300 | 400 | 99% (degraded) |
+| 250 | POST /v1/transactions | 99.2 | 28 | 120 | 230 | 0% |
+| 500 | POST /v1/score | 100.1 | 270 | 580 | 780 | 100% (degraded) |
+| 500 | POST /v1/transactions | 102.6 | 94 | 330 | 480 | 0% |
+
+What this says, plainly:
+- The stack tops out near **200 requests/s** on one laptop, far below the 1,000 TPS target. Ingestion stays
+  fast (p99 69 ms at ~40 req/s, 230 ms at ~100 req/s) and never loses a request.
+- The synchronous score path meets the p99 < 150 ms goal only at low load. Above ~40 sync req/s the gateway's
+  120 ms budget runs out and it answers REVIEW with `degraded: true` (fail safe, never a silent approve).
+  "Failed" above counts those degraded answers.
+- Scoring alone answers in 7 ms p50 / 18 ms p99 (measured inside the network, sequential). The limit is CPU:
+  every ingested transaction is scored again from Kafka in the same scoring processes, and Kafka, Postgres,
+  Redis and Locust share the same 12 cores. Scaling scoring out (Kubernetes HPA, `docs/scaling.md`) is the
+  next step; one laptop cannot show 1,000 TPS.
+- Optimisations that got here: SHAP explainer cached (110 -> 13 ms), XGBoost booster called directly
+  (11 -> 5 ms), Isolation Forest scored by walking trees directly (43 -> 11 ms; identical scores, tested).

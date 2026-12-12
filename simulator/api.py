@@ -12,6 +12,7 @@ import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Query
 
 from services.common.auth import Principal, UserStore, login, require_role
+from services.common.cors import add_cors
 from services.common.events import TOPIC_RAW, EventProducer, KafkaEventProducer
 from services.common.models import Transaction
 from services.common.settings import get_settings
@@ -46,6 +47,7 @@ def create_app(producer: EventProducer | None = None, simulator: Simulator | Non
                users: UserStore | None = None, n_users: int = 5_000) -> FastAPI:
     state: dict[str, Any] = {"producer": producer, "sim": simulator, "users": users}
     app = FastAPI(title="Risk Aura attack control", version="0.1.0")
+    add_cors(app)
 
     def sim() -> Simulator:
         if state["sim"] is None:
