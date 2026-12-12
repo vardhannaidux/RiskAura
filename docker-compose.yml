@@ -88,30 +88,40 @@ services:
   gateway:
     <<: *restart
     build: { context: ., dockerfile: infra/docker/service.Dockerfile, args: { SERVICE: gateway } }
+    depends_on:
+      kafka-init: { condition: service_completed_successfully, required: false }
     profiles: ["services", "all"]
     env_file: .env
-    environment: { KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres }
+    environment: { KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres,
+                   SCORING_URL: "http://scoring:8000" }
     ports: ["8000:8000"]
 
   feature:
     <<: *restart
     build: { context: ., dockerfile: infra/docker/service.Dockerfile, args: { SERVICE: feature } }
+    depends_on:
+      kafka-init: { condition: service_completed_successfully, required: false }
     profiles: ["services", "all"]
     env_file: .env
     environment: { KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres }
+    command: ["python", "-m", "services.feature.main"]   # Kafka consumer loop, /metrics on :8000
     ports: ["8001:8000"]
 
   scoring:
     <<: *restart
     build: { context: ., dockerfile: infra/docker/service.Dockerfile, args: { SERVICE: scoring } }
+    depends_on:
+      kafka-init: { condition: service_completed_successfully, required: false }
     profiles: ["services", "all"]
     env_file: .env
-    environment: { KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres, MLFLOW_TRACKING_URI: "http://mlflow:5000" }
+    environment: { KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres, MLFLOW_TRACKING_URI: "http://mlflow:5000", SCORING_CONSUMER: "1" }
     ports: ["8002:8000"]
 
   case:
     <<: *restart
     build: { context: ., dockerfile: infra/docker/service.Dockerfile, args: { SERVICE: case } }
+    depends_on:
+      kafka-init: { condition: service_completed_successfully, required: false }
     profiles: ["services", "all"]
     env_file: .env
     environment: { KAFKA_BOOTSTRAP: "kafka:29092", POSTGRES_HOST: postgres }
@@ -120,6 +130,8 @@ services:
   realtime:
     <<: *restart
     build: { context: ., dockerfile: infra/docker/service.Dockerfile, args: { SERVICE: realtime } }
+    depends_on:
+      kafka-init: { condition: service_completed_successfully, required: false }
     profiles: ["services", "all"]
     env_file: .env
     environment: { KAFKA_BOOTSTRAP: "kafka:29092" }

@@ -93,7 +93,8 @@ async def kafka_source() -> AsyncIterator[tuple[str, dict[str, Any]]]:  # pragma
 
     s = get_settings()
     c = Consumer({"bootstrap.servers": s.kafka_bootstrap, "group.id": f"{SERVICE}-ws",
-                  "auto.offset.reset": "latest", "enable.auto.commit": True})
+                  "auto.offset.reset": "latest", "enable.auto.commit": True,
+                  "topic.metadata.refresh.interval.ms": 10000})
     c.subscribe(list(TOPICS))
     loop = asyncio.get_running_loop()
     try:

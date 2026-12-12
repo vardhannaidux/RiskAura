@@ -89,10 +89,15 @@ class MessageSource(Protocol):
 
 
 def handle_message(raw: bytes | str | dict[str, Any], engine: ScoringEngine, producer: EventProducer) -> dict[str, Any] | None:
-    """Score one ``txn.features`` record. Returns the decision, or None if it was sent to the DLQ."""
+    """Score one ``txn.features`` record. Returns the decision, or None if it was sent to the DLQ.
+
+    Accepts ``{"txn": {...}, "features": {...}}`` and the flat shape the feature service publishes,
+    ``{<transaction fields>, "features": {...}}``.
+    """
     try:
         body = raw if isinstance(raw, dict) else json.loads(raw)
-        txn = Transaction.model_validate(body["txn"]).scoring_view()
+        txn_body = body["txn"] if "txn" in body else {k: v for k, v in body.items() if k != "features"}
+        txn = Transaction.model_validate(txn_body).scoring_view()
         feats = {k: float(v) for k, v in (body.get("features") or {}).items()}
     except (ValueError, KeyError, TypeError, ValidationError) as e:
         M.DLQ.labels(SERVICE, "BAD_RECORD").inc()
@@ -137,7 +142,8 @@ class KafkaSource:
         from confluent_kafka import Consumer
 
         self._c = Consumer({"bootstrap.servers": bootstrap, "group.id": group,
-                            "enable.auto.commit": False, "auto.offset.reset": "earliest"})
+                            "enable.auto.commit": False, "auto.offset.reset": "earliest",
+                            "topic.metadata.refresh.interval.ms": 10000})
         self._c.subscribe([TOPIC_FEATURES])
 
     def poll(self, timeout: float) -> bytes | None:

@@ -12,6 +12,7 @@ create() {
 DAY=86400000
 create txn.raw        6 $((7*DAY))
 create txn.enriched   6 $((7*DAY))
+create txn.features   6 $((7*DAY))
 create txn.decision   6 $((30*DAY))
 create alerts         3 $((30*DAY))
 create labels         3 -1

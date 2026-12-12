@@ -301,3 +301,11 @@ def test_load_layers_picks_up_challenger_artifact(tmp_path: Path):
     layers = load_layers(tmp_path)
     assert layers.challenger is not None and layers.challenger_features == ["amount", "hour"]
     assert layers.gbm is None
+
+
+def test_handle_message_accepts_flat_feature_service_shape():
+    """The feature service publishes {**txn, "features": {...}}; scoring must take it as is."""
+    prod = InMemoryProducer()
+    d = handle_message(json.dumps({**good_txn(), "features": {"amount": 250.0}}), engine(gbm_p=0.01), prod)
+    assert d is not None and d["txn_id"] == "T1"
+    assert [t for t, _, _ in prod.messages] == [TOPIC_DECISION]

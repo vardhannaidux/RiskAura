@@ -63,7 +63,8 @@ class KafkaSource:
         from confluent_kafka import Consumer
 
         self._c = Consumer({"bootstrap.servers": bootstrap, "group.id": group,
-                            "enable.auto.commit": False, "auto.offset.reset": "earliest"})
+                            "enable.auto.commit": False, "auto.offset.reset": "earliest",
+                            "topic.metadata.refresh.interval.ms": 10000})
         self._c.subscribe([TOPIC_DECISION])
 
     def poll(self, timeout: float) -> bytes | None:

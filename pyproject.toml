@@ -63,6 +63,7 @@ include = ["simulator*", "services*", "ml*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["integration: needs the Compose stack (core + services); set RISKAURA_INTEGRATION=1"]
 
 [tool.ruff]
 line-length = 110

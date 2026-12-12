@@ -1,8 +1,19 @@
-Phase 6 T23-T33 done (cloud: T23-T28, local: T29-T33). Open: T34 integration smoke test (needs Docker on D:).
+Phase 6 DONE (T23-T34; cloud: T23-T28, local: T29-T34). Smoke test: 100/100 txns gateway -> feature -> scoring -> txn.decision on Compose.
 
 # Progress
 
 Single source of truth for where the build is. Any agent (Claude Code, Jules) must read this first and update it before finishing.
+
+
+## 2026-12-12 — T34 integration smoke test (local)
+- `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
+- Bugs it found and fixed:
+  - feature service published `{**txn, features}` but scoring expected `{txn, features}`: every record went to the DLQ. Scoring now accepts both (new unit test).
+  - `txn.features` topic was never created by `create-topics.sh`.
+  - consumers started before topics existed and waited 5 min for metadata: services now depend on `kafka-init`, consumers refresh metadata every 10 s.
+  - feature container ran uvicorn on a module with no `app`: now runs the consumer loop with `/metrics` on :8000; scoring container now sets `SCORING_CONSUMER=1`; gateway gets `SCORING_URL`.
+  - service image: dependency layer shared across the five services, pip retries for flaky networks.
+- Docker Desktop data moved from C: to `D:\DockerDesktopWSL` (checksum-verified; C: copy removed).
 
 ## Status by module (C = core, A = advanced)
 

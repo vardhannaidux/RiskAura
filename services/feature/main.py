@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import signal
 import threading
 import time
@@ -122,6 +123,7 @@ def install_signal_handlers(stop: threading.Event) -> None:  # pragma: no cover 
 def main() -> None:  # pragma: no cover - needs broker and Redis
     import redis
     from confluent_kafka import Consumer as KafkaConsumer
+    from prometheus_client import start_http_server
 
     from services.common.events import KafkaEventProducer
     from services.common.logging import setup_logging
@@ -129,9 +131,11 @@ def main() -> None:  # pragma: no cover - needs broker and Redis
 
     setup_logging(SERVICE)
     s = get_settings()
+    start_http_server(int(os.environ.get("METRICS_PORT", "8000")))   # /metrics for Prometheus
     consumer = KafkaConsumer({
         "bootstrap.servers": s.kafka_bootstrap, "group.id": f"{SERVICE}-features",
         "auto.offset.reset": "earliest", "enable.auto.commit": False,
+        "topic.metadata.refresh.interval.ms": 10000,
     })
     producer = KafkaEventProducer(s.kafka_bootstrap, client_id=SERVICE)
     store = OnlineFeatureStore(redis.Redis.from_url(s.redis_url, decode_responses=True))
