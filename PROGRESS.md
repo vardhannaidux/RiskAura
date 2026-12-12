@@ -38,3 +38,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - T15 done: services/realtime (Hub with bounded per-client queues, /ws with JWT query token + topic filter, Kafka source injectable; Kafka consumer path untested without a broker).
 - T16 done: simulator/api.py (POST /v1/attacks/{scenario}?count=, analyst role, shifts event times to now, strips labels, produces to txn.raw; all 12 scenarios validated against Transaction).
 - T17 done: airflow/dags/retrain.py (thin DAG, Airflow not installed so only AST-checked) + ml/retrain.py (features -> train -> compare champion re-scored on same test set -> register; FileRegistry, MLflow registry adapter still to do).
+- T18 done: dashboard/ (Vite+React+TS+Tailwind, shadcn-style Button/Card by hand, 5 routed pages on placeholder data, Mapbox via VITE_MAPBOX_TOKEN with fallback notice). npm run build passes. No tests/WebSocket wiring yet. Token only in .env.local (gitignored).

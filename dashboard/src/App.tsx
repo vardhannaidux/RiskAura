@@ -1,0 +1,21 @@
+import { Route, Routes } from "react-router-dom";
+import Layout from "@/components/Layout";
+import Cases from "@/pages/Cases";
+import ControlRoom from "@/pages/ControlRoom";
+import Graph from "@/pages/Graph";
+import Models from "@/pages/Models";
+import Transactions from "@/pages/Transactions";
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<ControlRoom />} />
+        <Route path="transactions" element={<Transactions />} />
+        <Route path="cases" element={<Cases />} />
+        <Route path="graph" element={<Graph />} />
+        <Route path="models" element={<Models />} />
+      </Route>
+    </Routes>
+  );
+}

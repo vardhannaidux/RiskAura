@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 222 47% 7%;
+  --foreground: 210 40% 96%;
+  --card: 222 40% 11%;
+  --card-foreground: 210 40% 96%;
+  --muted: 222 30% 16%;
+  --muted-foreground: 215 20% 65%;
+  --border: 222 25% 20%;
+  --primary: 199 89% 48%;
+  --primary-foreground: 222 47% 7%;
+  --danger: 0 84% 60%;
+  --warn: 38 92% 50%;
+  --ok: 142 71% 45%;
+}
+
+body { @apply bg-background text-foreground antialiased; font-family: system-ui, sans-serif; }
