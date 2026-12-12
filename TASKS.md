@@ -48,7 +48,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 - [x] **T10 — Cost-based threshold + combiner** (`services/scoring/combiner.py`, `ml/thresholds.py`)
   Weighted combination of layer scores → approve/review/decline. Threshold search minimising cost: missed fraud = amount, false decline = ₹50, review = ₹20. Tests with synthetic scores.
 
-- [ ] **T11 — SHAP reason codes** (`ml/explain.py`)
+- [~] night/tasks-1 (run started 05:01 UTC) **T11 — SHAP reason codes** (`ml/explain.py`)
   TreeSHAP top-3 contributions → plain-English reason codes via a mapping table (e.g. `payer_cnt_1m` high → "9 payments in 1 minute").
 
 - [ ] **T12 — Graph features + Louvain** (`ml/graph.py`)
