@@ -23,6 +23,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - LightGBM root cause of 0.36 vs 0.99: `scale_pos_weight` (~370 at 0.27% fraud) broke it. Removed for LightGBM (measured 0.08 with weight vs 0.93 without, 8k-user sim); calibration handles probabilities.
 - `ml/train_gbm.select_best` picks the GBM by validation PR-AUC; `evaluate.run` feeds that model to the combiner (`gbm_selected`). Cost: graph features take ~30 s for 28 days / 8k users (per-day rebuild).
 
+## 2026-12-12 — T40 harder simulated fraud (cloud)
+- `simulator/camouflage.py` + `SimConfig.camouflage` + CLI `--camouflage`: a share of fraud (by level) mimics the victim's amount, active hour, channel and device, pays aged mule accounts, and spreads each incident's hops by up to 4 h. Measured XGBoost test PR-AUC on a 4k-user/28-day sim: 0.97 at 0, 0.91 at 0.5, 0.86 at 1 (test `test_pr_auc_falls_as_camouflage_rises`). Note: amount/hour/channel alone barely moved PR-AUC; device and aged-mule mimicry were needed.
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:

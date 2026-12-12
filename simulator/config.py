@@ -80,6 +80,8 @@ class SimConfig:
     drift_start_day: int | None = None
     drift_full_after_days: int = 14
     drift_rate: float | None = None     # fraction of full drift gained per day; overrides drift_full_after_days
+    # Camouflage (T40): 0 = fraud looks like fraud; 1 = fraud mimics victims and spreads its hops out.
+    camouflage: float = 0.0
 
     @property
     def merchants(self) -> int:

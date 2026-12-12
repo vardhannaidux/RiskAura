@@ -24,6 +24,9 @@ def main(argv: list[str] | None = None) -> None:
     g.add_argument("--drift-rate", type=float, default=None,
                    help="fraction of full fraud drift gained per day (e.g. 0.1 = fully drifted after 10 days)")
 
+    g.add_argument("--camouflage", type=float, default=0.0,
+                   help="0-1: fraud mimics victims' amount/hour/channel and spreads hops out (harder fraud)")
+
     r = sub.add_parser("replay", help="stream saved days into Kafka")
     r.add_argument("--in", dest="inp", default="data/simulated/transactions")
     r.add_argument("--bootstrap", default="localhost:9092")
@@ -43,7 +46,8 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.cmd == "generate":
         cfg = SimConfig(n_users=args.users, days=args.days, seed=args.seed,
-                        drift_start_day=args.drift_start_day, drift_rate=args.drift_rate)
+                        drift_start_day=args.drift_start_day, drift_rate=args.drift_rate,
+                        camouflage=args.camouflage)
         print(f"Generating {cfg.days} days for {cfg.n_users} users, {cfg.merchants} merchants, "
               f"{cfg.mules} mules -> {args.out}")
         stats = Simulator(cfg).write(args.out)

@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .agents import Population
+from .camouflage import apply_camouflage
 from .config import SimConfig
 from .drift import apply_fraud_drift
 from .normal import COLUMNS, normal_day
@@ -34,6 +35,7 @@ class Simulator:
         self.extra_accounts.extend(ctx.new_accounts)
         rows = pd.DataFrame(ctx.rows, columns=COLUMNS)
         rows = apply_fraud_drift(rows, strength, self.rng, self.pop.mules)
+        rows = apply_camouflage(rows, self.cfg.camouflage, self.rng, self.pop.users, self.pop.mules)
         return rows.sort_values("event_time", ignore_index=True)
 
     def day(self, day_idx: int) -> pd.DataFrame:
@@ -46,6 +48,7 @@ class Simulator:
         self.extra_accounts.extend(ctx.new_accounts)
         fraud = apply_fraud_drift(pd.DataFrame(ctx.rows, columns=COLUMNS), self.cfg.drift(day_idx),
                                   self.rng, self.pop.mules)
+        fraud = apply_camouflage(fraud, self.cfg.camouflage, self.rng, self.pop.users, self.pop.mules)
         out = pd.concat([legit, fraud], ignore_index=True) if len(fraud) else legit
         out["event_time"] = pd.to_datetime(out["event_time"]).dt.floor("ms")
         out["label_is_fraud"] = out["label_is_fraud"].astype(bool)
