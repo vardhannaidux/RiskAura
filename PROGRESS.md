@@ -15,6 +15,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T37 validation gate + one-command rollback (cloud)
 - `ml/retrain.promote_if_better` now also requires expected cost (frozen policy review 0.35 / decline 0.80, `ml.thresholds.total_cost`) to be strictly lower on the same test week. `ml/registry_mlflow.py`: each champion stores `previous_champion` tag; `rollback()` restores it and appends JSONL audit. `python -m ml.cli rollback` (exit 1 if nothing to roll back to). Tests: `tests/test_validation_gate.py`, rollback tests in `tests/test_registry_mlflow.py`.
 
+## 2026-12-12 — T38 training-serving skew check (cloud)
+- `ml/skew.py`: replays txns through `OnlineFeatureStore` (event-time order) and compares sampled txn_ids with `build_features` per feature; fails if any feature mismatch rate > 0.1%. CLI `python -m ml.skew --redis-url .../15` refuses a non-empty DB. Tests with fakeredis, including an injected serving bug that must fail.
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:
