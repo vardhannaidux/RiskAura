@@ -16,6 +16,10 @@ DECISION_LATENCY = Histogram("riskaura_decision_latency_seconds", "End-to-end de
                              buckets=LATENCY_BUCKETS)
 FEATURE_LATENCY = Histogram("riskaura_feature_latency_seconds", "Feature computation latency",
                             buckets=LATENCY_BUCKETS)
+FEATURE_SOURCE = Counter("riskaura_feature_source_total", "Feature records by computation source",
+                         ["service", "source"])
+FEATURE_HISTORY_ERRORS = Counter("riskaura_feature_history_errors_total",
+                                 "Failed writes to the Postgres feature history", ["service"])
 FEATURE_PSI = Gauge("riskaura_feature_psi", "Population stability index per feature", ["feature"])
 SHADOW_AGREEMENT = Counter("riskaura_shadow_agreement_total", "Champion vs challenger decision agreement",
                            ["agree"])

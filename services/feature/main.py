@@ -2,7 +2,10 @@
 
 Output record: the scoring view of the transaction plus a ``features`` mapping, keyed by payer_id.
 Bad records (not JSON, schema violations) go to ``txn.dlq`` and their offset is committed.
-A Redis failure is *not* a bad record: the message is retried without committing its offset.
+A Redis failure is *not* a bad record: when a Postgres fallback store is configured the features are
+computed from the ``feature_history`` table instead (``features_source: "postgres"``); without one the
+message is retried without committing its offset. Every record is also written to the Postgres history
+(best effort while Redis is up) so the fallback has the full picture when Redis goes down.
 Offsets are committed only after the output has been produced and flushed (at-least-once, with
 the scoring guard making the downstream side effectively exactly-once).
 """
@@ -17,12 +20,15 @@ import time
 from typing import Any, Protocol
 
 from pydantic import ValidationError
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from services.common import metrics as M
 from services.common import tracing
 from services.common.events import TOPIC_DLQ, TOPIC_FEATURES, TOPIC_RAW, EventProducer
 from services.common.kafka_commit import commit_with_retry
 from services.common.models import Transaction
+from services.feature.fallback import PgFeatureStore
 from services.feature.features import OnlineFeatureStore
 
 SERVICE = "feature"
@@ -45,9 +51,11 @@ class Consumer(Protocol):
 class FeatureProcessor:
     """Transforms one raw record into one feature record (or a DLQ record). Pure apart from store/producer."""
 
-    def __init__(self, store: OnlineFeatureStore, producer: EventProducer) -> None:
+    def __init__(self, store: OnlineFeatureStore, producer: EventProducer,
+                 fallback: PgFeatureStore | None = None) -> None:
         self.store = store
         self.producer = producer
+        self.fallback = fallback
 
     def _dead_letter(self, raw: bytes | str | None, reason: str, errors: Any) -> None:
         M.DLQ.labels(SERVICE, reason).inc()
@@ -81,10 +89,30 @@ class FeatureProcessor:
             return "dlq"
 
         with M.FEATURE_LATENCY.time(), tracing.span("feature.compute"):
-            feats = self.store.compute_and_update(txn)
-        self.producer.produce(TOPIC_FEATURES, txn["payer_id"], {**txn, "features": feats},
+            feats, source = self._features(txn)
+        self.producer.produce(TOPIC_FEATURES, txn["payer_id"],
+                              {**txn, "features": feats, "features_source": source},
                               headers=tracing.inject_headers())
         return "ok"
+
+    def _features(self, txn: dict[str, Any]) -> tuple[dict[str, float], str]:
+        try:
+            feats = self.store.compute_and_update(txn)
+        except (RedisConnectionError, RedisTimeoutError):
+            if self.fallback is None:
+                raise  # no fallback configured: the caller retries the record
+            log.warning("redis unavailable; computing features from postgres history", exc_info=True)
+            feats = self.fallback.compute_and_record(txn)
+            M.FEATURE_SOURCE.labels(SERVICE, "postgres").inc()
+            return feats, "postgres"
+        if self.fallback is not None:
+            try:
+                self.fallback.record_history(txn)
+            except Exception:  # best effort: Postgres trouble must not stall the Redis path
+                M.FEATURE_HISTORY_ERRORS.labels(SERVICE).inc()
+                log.exception("feature history write failed; fallback history will have a gap")
+        M.FEATURE_SOURCE.labels(SERVICE, "redis").inc()
+        return feats, "redis"
 
 
 def run(consumer: Consumer, processor: FeatureProcessor, stop: threading.Event,
@@ -150,10 +178,13 @@ def main() -> None:  # pragma: no cover - needs broker and Redis
         "topic.metadata.refresh.interval.ms": 10000,
     })
     producer = KafkaEventProducer(s.kafka_bootstrap, client_id=SERVICE)
+    from sqlalchemy import create_engine
+
     store = OnlineFeatureStore(redis.Redis.from_url(s.redis_url, decode_responses=True))
+    fallback = PgFeatureStore(create_engine(s.postgres_sync_dsn, pool_pre_ping=True))
     stop = threading.Event()
     install_signal_handlers(stop)
-    run(consumer, FeatureProcessor(store, producer), stop)
+    run(consumer, FeatureProcessor(store, producer, fallback), stop)
 
 
 if __name__ == "__main__":  # pragma: no cover

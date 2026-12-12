@@ -76,6 +76,16 @@ groups:
           summary: "{{ $labels.component }} is more than 10k messages behind on {{ $labels.topic }}"
           runbook: "docs/runbook.md#consumerlaghigh"
 
+  - name: riskaura-features
+    rules:
+      - alert: FeatureStoreFallback
+        expr: sum(rate(riskaura_feature_source_total{source="postgres"}[5m])) > 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "Feature service is computing features from Postgres because Redis is unreachable"
+          runbook: "docs/runbook.md#featurestorefallback"
+
   - name: riskaura-models
     rules:
       - alert: FeatureDriftPSI

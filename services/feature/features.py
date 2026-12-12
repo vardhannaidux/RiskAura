@@ -1,13 +1,19 @@
-"""Online feature computation on Redis (features 13-17).
+"""Online feature computation (features 13-17), shared by the Redis store and the Postgres fallback.
 
 Contract: features for a transaction use only events strictly *before* it was processed
 (state is read first, then updated), so there is no leakage of the current or future events.
 
+The math lives in ``compute_features(txn, snapshot)``: a pure function of the transaction and a
+``Snapshot`` of payer/payee/device history. Two stores build that snapshot:
+  * ``OnlineFeatureStore`` (this module): Redis keys below, the primary path.
+  * ``PgFeatureStore`` (``services/feature/fallback.py``): the ``feature_history`` table, used when Redis
+    is unreachable. Same definitions, so the two paths give the same features on the same history.
+
 Redis keys (all expire after 48 h of inactivity unless noted):
-  vel:{payer}     ZSET  member "txn_id|amount", score event_time ms
-  prof:{payer}    HASH  ewma_amt, ewma_hour, n
-  devs:{payer}    SET   device ids used by payer
-  devacc:{device} SET   accounts that used the device
+  vel:{payer}     ZSET  member "txn_id|amount|ts", score event_time ms
+  prof:{payer}    HASH  ewma_amt, ewma_hour, n                 (30 days)
+  devs:{payer}    SET   device ids used by payer               (30 days)
+  devacc:{device} SET   accounts that used the device          (30 days)
   last:{payer}    HASH  lat, lon, ts
   payees:{payer}  SET   payees paid before                     (30 days)
   fanin:{payee}   ZSET  member payer, score event_time ms
@@ -16,6 +22,7 @@ Redis keys (all expire after 48 h of inactivity unless noted):
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 from typing import Any
 
 WINDOWS = {"1m": 60_000, "10m": 600_000, "1h": 3_600_000, "24h": 86_400_000}
@@ -43,6 +50,108 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * 6371.0 * math.asin(min(1.0, math.sqrt(a)))
 
 
+def txn_hour(ts: int) -> float:
+    """Hour of day in IST (UTC+5:30), fractional."""
+    return (ts // 3_600_000 + 5.5) % 24
+
+
+@dataclass(frozen=True)
+class Profile:
+    """Payer behavioural profile before the current transaction."""
+    n: int
+    ewma_amt: float
+    ewma_hour: float
+
+
+def next_profile(prof: Profile | None, amount: float, hour: float) -> Profile:
+    """One EWMA step. Shared by the Redis update and the Postgres replay so both agree."""
+    if prof is None or prof.n == 0:
+        return Profile(1, amount, hour)
+    ewma_amt = (1 - EWMA_ALPHA) * prof.ewma_amt + EWMA_ALPHA * amount
+    # circular mean is overkill here; nudge the hour along the shorter arc
+    d = ((hour - prof.ewma_hour + 12) % 24) - 12
+    return Profile(prof.n + 1, ewma_amt, (prof.ewma_hour + EWMA_ALPHA * d) % 24)
+
+
+@dataclass
+class Snapshot:
+    """History of the payer, payee, device and accounts, as seen before the current transaction."""
+    vel: list[tuple[int, float]] = field(default_factory=list)   # (event_time ms, amount), last 24 h
+    prof: Profile | None = None
+    known_dev: bool = False            # payer has used this device
+    dev_n: int = 0                     # accounts that used this device
+    dev_has_payer: bool = False        # payer is among them
+    last: tuple[float, float, int] | None = None   # (lat, lon, ts) of payer's previous transaction
+    known_payee: bool = False          # payer has paid this payee before
+    payee_created: int | None = None
+    payer_created: int | None = None
+    fanin: set[str] = field(default_factory=set)   # distinct payers paying this payee, last 24 h
+
+
+def compute_features(txn: dict[str, Any], s: Snapshot) -> dict[str, float]:
+    ts = int(txn["event_time"])
+    payer = txn["payer_id"]
+    amount = float(txn["amount"])
+
+    f: dict[str, float] = {}
+    f["amount"] = amount
+    f["log_amount"] = math.log1p(amount)
+    hour = txn_hour(ts)
+    f["hour"] = hour
+    f["is_night"] = float(hour < 5)
+
+    # velocity
+    for w, span in WINDOWS.items():
+        sel = [a for t, a in s.vel if t > ts - span]
+        f[f"payer_cnt_{w}"] = float(len(sel))
+        f[f"payer_amt_{w}"] = float(sum(sel))
+
+    # behavioural profile
+    prof = s.prof
+    n = prof.n if prof else 0
+    ewma_amt = prof.ewma_amt if prof else amount
+    ewma_hour = prof.ewma_hour if prof else hour
+    f["amount_vs_ewma"] = amount / max(ewma_amt, 1.0) if n else 1.0
+    dh = abs(hour - ewma_hour)
+    f["hour_dev"] = min(dh, 24 - dh) if n else 0.0
+    f["profile_n"] = float(n)
+
+    # device
+    is_new_device = float(not s.known_dev and n > 0)
+    f["is_new_device"] = is_new_device
+    f["device_accounts"] = float(s.dev_n + (0 if s.dev_has_payer else 1))
+    f["new_device_large_amount"] = float(is_new_device and amount > 3 * max(ewma_amt, 1.0))
+
+    # location
+    if s.last:
+        last_lat, last_lon, last_ts = s.last
+        dist = haversine_km(last_lat, last_lon, float(txn["lat"]), float(txn["lon"]))
+        dt_s = max((ts - last_ts) / 1000.0, 0.0)
+        f["distance_km"] = dist
+        f["travel_speed_kmh"] = dist / (max(dt_s, MIN_DT_S) / 3600.0)
+        f["secs_since_last"] = dt_s
+    else:
+        f["distance_km"] = 0.0
+        f["travel_speed_kmh"] = 0.0
+        f["secs_since_last"] = -1.0
+
+    # payee
+    f["is_first_time_payee"] = float(not s.known_payee)
+    f["payee_account_age_days"] = (ts - s.payee_created) / DAY_MS if s.payee_created else -1.0
+    f["payer_account_age_days"] = (ts - s.payer_created) / DAY_MS if s.payer_created else -1.0
+    f["payee_fanin_24h"] = float(len(s.fanin | {payer}))
+
+    # passthrough / categorical
+    f["pin_attempts"] = float(txn.get("pin_attempts", 1))
+    f["sim_changed_recently"] = float(bool(txn.get("sim_changed_recently", False)))
+    tt = txn.get("txn_type")
+    f["is_collect"] = float(tt == "COLLECT")
+    f["is_qr"] = float(tt == "QR")
+    f["is_refund"] = float(tt == "REFUND")
+    f["payee_is_merchant"] = float(txn.get("payee_type") == "MERCHANT")
+    return f
+
+
 class OnlineFeatureStore:
     def __init__(self, redis):
         self.r = redis  # sync redis.Redis(decode_responses=True) or fakeredis.FakeRedis
@@ -62,9 +171,11 @@ class OnlineFeatureStore:
         return feats
 
     def compute(self, txn: dict[str, Any]) -> dict[str, float]:
+        return compute_features(txn, self.snapshot(txn))
+
+    def snapshot(self, txn: dict[str, Any]) -> Snapshot:
         ts = int(txn["event_time"])
         payer, payee, device = txn["payer_id"], txn["payee_id"], txn["device_id"]
-        amount = float(txn["amount"])
 
         pipe = self.r.pipeline(transaction=False)
         pipe.zrangebyscore(f"vel:{payer}", f"({ts - WINDOWS['24h']}", ts)          # 0
@@ -79,91 +190,46 @@ class OnlineFeatureStore:
         pipe.zrangebyscore(f"fanin:{payee}", f"({ts - DAY_MS}", ts)                # 9
         vel, prof, known_dev, dev_n, dev_has_payer, last, known_payee, payee_c, payer_c, fanin = pipe.execute()
 
-        f: dict[str, float] = {}
-        f["amount"] = amount
-        f["log_amount"] = math.log1p(amount)
-        hour = (ts // 3_600_000 + 5.5) % 24          # IST
-        f["hour"] = hour
-        f["is_night"] = float(hour < 5)
-
-        # velocity
         events = []
         for m in vel:
-            # member "txn_id|amount"; score is not returned, so the timestamp is stored in the member too
+            # member "txn_id|amount|ts": the timestamp is in the member because scores are not returned
             parts = m.split("|")
             events.append((int(parts[2]), float(parts[1])))
-        for w, span in WINDOWS.items():
-            sel = [a for t, a in events if t > ts - span]
-            f[f"payer_cnt_{w}"] = float(len(sel))
-            f[f"payer_amt_{w}"] = float(sum(sel))
-
-        # behavioural profile
-        n = int(prof.get("n", 0)) if prof else 0
-        ewma_amt = float(prof.get("ewma_amt", amount)) if prof else amount
-        ewma_hour = float(prof.get("ewma_hour", hour)) if prof else hour
-        f["amount_vs_ewma"] = amount / max(ewma_amt, 1.0) if n else 1.0
-        dh = abs(hour - ewma_hour)
-        f["hour_dev"] = min(dh, 24 - dh) if n else 0.0
-        f["profile_n"] = float(n)
-
-        # device
-        is_new_device = float(not known_dev and n > 0)
-        f["is_new_device"] = is_new_device
-        f["device_accounts"] = float(dev_n + (0 if dev_has_payer else 1))
-        f["new_device_large_amount"] = float(is_new_device and amount > 3 * max(ewma_amt, 1.0))
-
-        # location
-        if last:
-            dist = haversine_km(float(last["lat"]), float(last["lon"]), float(txn["lat"]), float(txn["lon"]))
-            dt_s = max((ts - int(last["ts"])) / 1000.0, 0.0)
-            f["distance_km"] = dist
-            f["travel_speed_kmh"] = dist / (max(dt_s, MIN_DT_S) / 3600.0)
-            f["secs_since_last"] = dt_s
-        else:
-            f["distance_km"] = 0.0
-            f["travel_speed_kmh"] = 0.0
-            f["secs_since_last"] = -1.0
-
-        # payee
-        f["is_first_time_payee"] = float(not known_payee)
-        f["payee_account_age_days"] = (ts - int(payee_c)) / DAY_MS if payee_c else -1.0
-        f["payer_account_age_days"] = (ts - int(payer_c)) / DAY_MS if payer_c else -1.0
-        f["payee_fanin_24h"] = float(len(set(fanin) | {payer}))
-
-        # passthrough / categorical
-        f["pin_attempts"] = float(txn.get("pin_attempts", 1))
-        f["sim_changed_recently"] = float(bool(txn.get("sim_changed_recently", False)))
-        tt = txn.get("txn_type")
-        f["is_collect"] = float(tt == "COLLECT")
-        f["is_qr"] = float(tt == "QR")
-        f["is_refund"] = float(tt == "REFUND")
-        f["payee_is_merchant"] = float(txn.get("payee_type") == "MERCHANT")
-        return f
+        profile = None
+        if prof:
+            profile = Profile(int(prof.get("n", 0)), float(prof.get("ewma_amt", 0.0)),
+                              float(prof.get("ewma_hour", 0.0)))
+        return Snapshot(
+            vel=events,
+            prof=profile,
+            known_dev=bool(known_dev),
+            dev_n=int(dev_n or 0),
+            dev_has_payer=bool(dev_has_payer),
+            last=(float(last["lat"]), float(last["lon"]), int(last["ts"])) if last else None,
+            known_payee=bool(known_payee),
+            payee_created=int(payee_c) if payee_c else None,
+            payer_created=int(payer_c) if payer_c else None,
+            fanin=set(fanin),
+        )
 
     def update(self, txn: dict[str, Any]) -> None:
         ts = int(txn["event_time"])
         payer, payee, device = txn["payer_id"], txn["payee_id"], txn["device_id"]
         amount = float(txn["amount"])
-        hour = (ts // 3_600_000 + 5.5) % 24
 
         prof = self.r.hgetall(f"prof:{payer}")
-        n = int(prof.get("n", 0)) if prof else 0
-        if n:
-            ewma_amt = (1 - EWMA_ALPHA) * float(prof["ewma_amt"]) + EWMA_ALPHA * amount
-            # circular mean is overkill here; nudge the hour along the shorter arc
-            eh = float(prof["ewma_hour"])
-            d = ((hour - eh + 12) % 24) - 12
-            ewma_hour = (eh + EWMA_ALPHA * d) % 24
-        else:
-            ewma_amt, ewma_hour = amount, hour
+        current = None
+        if prof:
+            current = Profile(int(prof.get("n", 0)), float(prof["ewma_amt"]), float(prof["ewma_hour"]))
+        new = next_profile(current, amount, txn_hour(ts))
 
         pipe = self.r.pipeline(transaction=False)
         vk = f"vel:{payer}"
         pipe.zadd(vk, {f"{txn['txn_id']}|{amount}|{ts}": ts})
         pipe.zremrangebyscore(vk, "-inf", f"({ts - DAY_MS}")
         pipe.expire(vk, TTL)
-        pipe.hset(f"prof:{payer}", mapping={"ewma_amt": ewma_amt, "ewma_hour": ewma_hour, "n": n + 1})
-        pipe.expire(f"prof:{payer}", 30 * 86_400)
+        pipe.hset(f"prof:{payer}", mapping={"ewma_amt": new.ewma_amt, "ewma_hour": new.ewma_hour, "n": new.n})
+        pipe.expire(f"prof:{payer}", PAYEES_TTL)
         pipe.sadd(f"devs:{payer}", device)
         pipe.expire(f"devs:{payer}", PAYEES_TTL)
         pipe.sadd(f"devacc:{device}", payer)

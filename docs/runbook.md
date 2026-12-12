@@ -87,3 +87,16 @@ A component returns 5xx at 6x the allowed rate for six hours. Find the route tha
 
 ## AvailabilityBudgetBurnTrend
 Slow availability leak over a day (3x). Ticket. Look for a deploy or a dependency that started failing a few percent of requests.
+
+## FeatureStoreFallback
+
+**Meaning:** Redis is unreachable from the feature service. Features are computed from the Postgres
+`feature_history` table instead (records carry `features_source: "postgres"`). Scores stay correct, but
+the Redis velocity and profile state stops advancing and is not back-filled after recovery.
+
+**Check:** Redis pod and endpoint (`kubectl -n riskaura get pods,endpoints -l app=redis`); the feature
+logs for `redis unavailable`; `riskaura_feature_history_errors_total` (history writes failing, so the
+fallback has gaps).
+
+**Fix:** restore Redis. When it is back, the alert clears on its own. Do not delete `feature_history`.
+
