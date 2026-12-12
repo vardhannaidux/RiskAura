@@ -1,0 +1,166 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: gateway, namespace: riskaura, labels: { app: gateway } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: gateway } }
+  template:
+    metadata: { labels: { app: gateway } }
+    spec:
+      containers:
+        - name: gateway
+          image: riskaura-gateway:dev        # kind load docker-image riskaura-gateway:dev --name riskaura
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ configMapRef: { name: riskaura-config } }]
+          env:
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: JWT_SECRET } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: POSTGRES_PASSWORD } }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 256Mi }
+          readinessProbe: { httpGet: { path: /healthz, port: 8000 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8000 }, initialDelaySeconds: 10, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: gateway, namespace: riskaura }
+spec:
+  type: NodePort
+  selector: { app: gateway }
+  ports: [{ port: 8000, targetPort: 8000, nodePort: 30000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: feature, namespace: riskaura, labels: { app: feature } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: feature } }
+  template:
+    metadata: { labels: { app: feature } }
+    spec:
+      containers:
+        - name: feature
+          image: riskaura-feature:dev        # kind load docker-image riskaura-feature:dev --name riskaura
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ configMapRef: { name: riskaura-config } }]
+          env:
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: JWT_SECRET } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: POSTGRES_PASSWORD } }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 256Mi }
+          readinessProbe: { httpGet: { path: /healthz, port: 8000 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8000 }, initialDelaySeconds: 10, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: feature, namespace: riskaura }
+spec:
+  selector: { app: feature }
+  ports: [{ port: 8000, targetPort: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: scoring, namespace: riskaura, labels: { app: scoring } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: scoring } }
+  template:
+    metadata: { labels: { app: scoring } }
+    spec:
+      containers:
+        - name: scoring
+          image: riskaura-scoring:dev        # kind load docker-image riskaura-scoring:dev --name riskaura
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ configMapRef: { name: riskaura-config } }]
+          env:
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: JWT_SECRET } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: POSTGRES_PASSWORD } }
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            limits: { memory: 1Gi }
+          readinessProbe: { httpGet: { path: /healthz, port: 8000 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8000 }, initialDelaySeconds: 10, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: scoring, namespace: riskaura }
+spec:
+  selector: { app: scoring }
+  ports: [{ port: 8000, targetPort: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: case, namespace: riskaura, labels: { app: case } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: case } }
+  template:
+    metadata: { labels: { app: case } }
+    spec:
+      containers:
+        - name: case
+          image: riskaura-case:dev        # kind load docker-image riskaura-case:dev --name riskaura
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ configMapRef: { name: riskaura-config } }]
+          env:
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: JWT_SECRET } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: POSTGRES_PASSWORD } }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 192Mi }
+          readinessProbe: { httpGet: { path: /healthz, port: 8000 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8000 }, initialDelaySeconds: 10, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: case, namespace: riskaura }
+spec:
+  selector: { app: case }
+  ports: [{ port: 8000, targetPort: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: realtime, namespace: riskaura, labels: { app: realtime } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: realtime } }
+  template:
+    metadata: { labels: { app: realtime } }
+    spec:
+      containers:
+        - name: realtime
+          image: riskaura-realtime:dev        # kind load docker-image riskaura-realtime:dev --name riskaura
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ configMapRef: { name: riskaura-config } }]
+          env:
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: JWT_SECRET } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: riskaura-secrets, key: POSTGRES_PASSWORD } }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 192Mi }
+          readinessProbe: { httpGet: { path: /healthz, port: 8000 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8000 }, initialDelaySeconds: 10, periodSeconds: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: realtime, namespace: riskaura }
+spec:
+  type: NodePort
+  selector: { app: realtime }
+  ports: [{ port: 8000, targetPort: 8000, nodePort: 30005 }]

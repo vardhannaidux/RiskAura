@@ -1,0 +1,21 @@
+# Needs metrics-server (on kind: see README). Scoring is the latency-critical, CPU-bound service.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: scoring, namespace: riskaura }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: scoring }
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }
+  behavior:
+    scaleUp: { stabilizationWindowSeconds: 0, policies: [{ type: Pods, value: 2, periodSeconds: 30 }] }
+    scaleDown: { stabilizationWindowSeconds: 300 }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: scoring, namespace: riskaura }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: scoring } }

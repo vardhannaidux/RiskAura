@@ -54,6 +54,7 @@ dev = [
     "httpx>=0.27",
     "ruff>=0.4",
     "locust>=2.24",
+    "pyyaml>=6",
 ]
 
 [tool.setuptools.packages.find]
