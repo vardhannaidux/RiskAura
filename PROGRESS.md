@@ -28,3 +28,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - Docker Desktop disk image must be moved to D: before running the stack.
 - Use Python 3.12 for the services (PyTorch Geometric / Airflow do not support 3.14 yet).
 - T06 done: ml/features_offline.py (pandas, point-in-time) + online/offline parity test on simulated data. Decision: added ruff ignore B008/PERF102 in pyproject (FastAPI Depends idiom) and autofixed import style.
+- T08 done: ml/train_gbm.py (LightGBM/XGBoost/CatBoost, isotonic calibration on valid week, MLflow with local mlruns/ via MLFLOW_ALLOW_FILE_STORE), PR-AUC + recall@0.5/1/2% review; small-data test ~10 s. Decision: Louvain will use networkx built-in (python-louvain fails to build here).
