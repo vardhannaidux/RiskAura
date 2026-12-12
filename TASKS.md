@@ -45,7 +45,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 - [x] **T09 — Anomaly layer** (`ml/train_anomaly.py`)
   Isolation Forest + PyTorch autoencoder (reconstruction error) trained on legitimate traffic only. Unseen-fraud experiment: hold out `synthetic_identity` and `dormant_account_revival` from GBM training, report recall of each layer on them.
 
-- [~] night/tasks-1 (run started 05:01 UTC) **T10 — Cost-based threshold + combiner** (`services/scoring/combiner.py`, `ml/thresholds.py`)
+- [x] **T10 — Cost-based threshold + combiner** (`services/scoring/combiner.py`, `ml/thresholds.py`)
   Weighted combination of layer scores → approve/review/decline. Threshold search minimising cost: missed fraud = amount, false decline = ₹50, review = ₹20. Tests with synthetic scores.
 
 - [ ] **T11 — SHAP reason codes** (`ml/explain.py`)
