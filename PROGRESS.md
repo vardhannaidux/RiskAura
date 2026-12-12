@@ -33,3 +33,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - T10 done: services/scoring/combiner.py (weighted, missing-layer renormalised, rule DECLINE override) + ml/thresholds.py (cost grid search).
 - T11 done: ml/explain.py (TreeSHAP top-k positive contributions -> template reason codes).
 - T12 done: ml/graph.py (money+device graph, PageRank, degrees, flow-through, BFS distance to known mules, networkx Louvain, precision@k). Small simulator check (3k users, 4 days, boosted mule rates, 20% mules revealed): precision@20=1.0, @100=0.36 (48 hidden mules) vs 1.5% base rate - toy scale, not a benchmark.
+- T13 done: ml/gnn.py (PyG GraphSAGE, label-free node features from ml.graph, train on earlier window / precision@k on later-window graph). Toy-scale test only; torch + torch_geometric are not in pyproject extras yet (added to ml extra).
