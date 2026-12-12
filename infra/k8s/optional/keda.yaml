@@ -1,0 +1,47 @@
+# OPTIONAL (T58). KEDA ScaledObjects scale feature and scoring on Kafka consumer lag as well as CPU.
+# Requires KEDA (https://keda.sh) in the cluster. KEDA creates its own HPA per ScaledObject, so remove the
+# matching HPA from infra/k8s/hpa.yaml first:
+#   kubectl -n riskaura delete hpa feature scoring
+#   kubectl apply -f infra/k8s/optional/keda.yaml
+# Lag is the number of records the consumer group has not yet read on the topic.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: { name: feature, namespace: riskaura }
+spec:
+  scaleTargetRef: { name: feature }
+  minReplicaCount: 2
+  maxReplicaCount: 12
+  pollingInterval: 15
+  cooldownPeriod: 300
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka:9092
+        consumerGroup: feature-features
+        topic: txn.raw
+        lagThreshold: "2000"        # one replica per 2000 lagging records
+        offsetResetPolicy: earliest
+    - type: cpu
+      metricType: Utilization
+      metadata: { value: "60" }
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: { name: scoring, namespace: riskaura }
+spec:
+  scaleTargetRef: { name: scoring }
+  minReplicaCount: 2
+  maxReplicaCount: 12
+  pollingInterval: 15
+  cooldownPeriod: 300
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka:9092
+        consumerGroup: scoring
+        topic: txn.features
+        lagThreshold: "2000"
+        offsetResetPolicy: earliest
+    - type: cpu
+      metricType: Utilization
+      metadata: { value: "60" }

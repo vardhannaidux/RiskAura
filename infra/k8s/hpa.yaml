@@ -1,17 +1,22 @@
 # Needs metrics-server (on kind: see README). Scoring is the latency-critical, CPU-bound service.
+# Feature is I/O-bound on Redis and scales on CPU here; for Kafka consumer lag see infra/k8s/optional/keda.yaml.
+# A 5x spike from 2 replicas needs about 10 at 60% CPU, so both allow 12 and scale up in large steps.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata: { name: scoring, namespace: riskaura }
 spec:
   scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: scoring }
   minReplicas: 2
-  maxReplicas: 8
+  maxReplicas: 12
   metrics:
     - type: Resource
       resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }
   behavior:
-    scaleUp: { stabilizationWindowSeconds: 0, policies: [{ type: Pods, value: 2, periodSeconds: 30 }] }
-    scaleDown: { stabilizationWindowSeconds: 300 }
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies: [{ type: Pods, value: 4, periodSeconds: 30 }, { type: Percent, value: 100, periodSeconds: 30 }]
+    scaleDown: { stabilizationWindowSeconds: 300, policies: [{ type: Pods, value: 1, periodSeconds: 60 }] }
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -19,3 +24,27 @@ metadata: { name: scoring, namespace: riskaura }
 spec:
   minAvailable: 1
   selector: { matchLabels: { app: scoring } }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: feature, namespace: riskaura }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: feature }
+  minReplicas: 2
+  maxReplicas: 12   # never more than the partitions of txn.raw: extra replicas would sit idle
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies: [{ type: Pods, value: 4, periodSeconds: 30 }, { type: Percent, value: 100, periodSeconds: 30 }]
+    scaleDown: { stabilizationWindowSeconds: 300, policies: [{ type: Pods, value: 1, periodSeconds: 60 }] }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: feature, namespace: riskaura }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: feature } }

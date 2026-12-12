@@ -1,4 +1,4 @@
-PHASE 7 DASHBOARD DONE (cloud)
+PHASE 8 DONE (cloud)
 
 Cloud agent finished T35-T50 on night/tasks-3 (T51-T56 are left to the local agent). Phase 6 done.
 
@@ -134,3 +134,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - T52 done (cloud): Models page = PR curve (Recharts), confusion matrix, calibration (Recharts), PSI heatmap (ECharts), champion vs challenger, all from GET /v1/models/health (lib/modelHealth.ts, VITE_MODEL_API_URL, default :8002) with fallback to src/lib/model-health.sample.json. Sample curves/confusion/PSI/champion labels are illustrative (only PR-AUC numbers copied from results.json) and the page says so. Vitest: src/test/models.test.tsx (6 tests).
 - T53 done (cloud): Investigation page (/investigate?account=, timeline, devices, latest decision reasons, linked accounts, sign-in) and Mule rings page (/graph, Cytoscape ring graph with communities from a deterministic modularity pass in lib/graph.ts; sample ring when the case service is down). Deviation: the decisions table stores layer scores, not per-feature SHAP, so the "SHAP waterfall" is a layer-score bar breakdown; GET /v1/accounts/{id} now also returns risk_score and layer_scores in reason_codes (services/case/investigation.py, test updated). Vitest: src/test/investigation.test.tsx (cytoscape mocked). pytest tests/test_investigation.py 12 pass.
 - T57 done (cloud): feature service falls back to Postgres feature_history when Redis is unreachable (features_source=postgres, FeatureStoreFallback alert, migration 0004); shared pure feature core gives Redis/Postgres parity (tests/test_feature_fallback.py).
+- T58 done (cloud): HPA on CPU for scoring and feature (min 2, max 12, fast scale-up), optional KEDA ScaledObjects on Kafka lag (infra/k8s/optional/keda.yaml), load/spike.py 5x spike shape (pure arithmetic in load/shapes.py), docs/scaling.md with the kind demo; tests/test_scaling.py.

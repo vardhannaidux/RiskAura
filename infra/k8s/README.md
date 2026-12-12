@@ -16,5 +16,5 @@ kubectl -n kube-system patch deploy metrics-server --type=json \
   -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
 ```
 
-Gateway is on http://localhost:8000, realtime on ws://localhost:8005. Secrets are created with `kubectl`, never committed.
+Autoscaling (HPA, optional KEDA, the 5x spike demo): docs/scaling.md. Gateway is on http://localhost:8000, realtime on ws://localhost:8005. Secrets are created with `kubectl`, never committed.
 Status: written without a cluster to test against; validated only for YAML structure (tests/test_k8s_manifests.py).
