@@ -69,3 +69,21 @@ A monitored feature's PSI is above 0.2 versus the reference window.
 
 1. Grafana "Feature drift (PSI)": which feature? Is it a real behaviour change (festival, new merchant) or a data bug (null spike, unit change)?
 2. Data bug → fix the producer. Real change → trigger the `retrain_gbm` Airflow DAG; the challenger runs in shadow before promotion.
+
+## DecisionLatencyBudgetBurnFast
+Decision latency is burning the 30-day budget at 14x (more than 2% of the budget in an hour). Check the p99 panel first, then the degraded-decision rate (`ScoringDegraded`) and the Kafka consumer lag. See [docs/slo.md](slo.md).
+
+## DecisionLatencyBudgetBurnSlow
+Latency is burning the budget at 6x over six hours. Usually a slow dependency (Redis, PostgreSQL, the model layers). Compare traces in Jaeger (`db.decisions.commit`, `scoring.score`) if tracing is on.
+
+## DecisionLatencyBudgetBurnTrend
+Slow leak: 3x over a day. Ticket, not a page. Review the latency trend and plan capacity or a model-size change before the budget runs out.
+
+## AvailabilityBudgetBurnFast
+A component returns 5xx at 14x the allowed rate for an hour. Treat as an incident: `HighErrorRate` and `ServiceDown` usually fire with it. Check the component's logs and the dead-letter topic.
+
+## AvailabilityBudgetBurnSlow
+A component returns 5xx at 6x the allowed rate for six hours. Find the route that fails (`riskaura_http_requests_total` by route and status) and fix it in this sprint.
+
+## AvailabilityBudgetBurnTrend
+Slow availability leak over a day (3x). Ticket. Look for a deploy or a dependency that started failing a few percent of requests.

@@ -1,0 +1,100 @@
+# SLOs and error budgets (T46). Targets and policy: docs/slo.md.
+#   Latency:      99% of decisions finish within 150 ms        (SLI: share of riskaura_decision_latency_seconds <= 0.15)
+#   Availability: 99.9% of HTTP requests are not 5xx, per component (SLI: 1 - 5xx ratio)
+# Burn-rate alerts follow the multi-window pattern: a fast window (1h or 6h) AND a short window (5m or 30m)
+# must both burn faster than the threshold, so alerts fire quickly and clear quickly.
+
+groups:
+  - name: riskaura-slo-recording
+    interval: 30s
+    rules:
+      # ---- latency SLI, bad share of decisions slower than 150 ms ----
+      - record: riskaura:decision_latency:bad_ratio_5m
+        expr: 1 - sum(rate(riskaura_decision_latency_seconds_bucket{le="0.15"}[5m])) / sum(rate(riskaura_decision_latency_seconds_count[5m]))
+      - record: riskaura:decision_latency:bad_ratio_30m
+        expr: 1 - sum(rate(riskaura_decision_latency_seconds_bucket{le="0.15"}[30m])) / sum(rate(riskaura_decision_latency_seconds_count[30m]))
+      - record: riskaura:decision_latency:bad_ratio_1h
+        expr: 1 - sum(rate(riskaura_decision_latency_seconds_bucket{le="0.15"}[1h])) / sum(rate(riskaura_decision_latency_seconds_count[1h]))
+      - record: riskaura:decision_latency:bad_ratio_2h
+        expr: 1 - sum(rate(riskaura_decision_latency_seconds_bucket{le="0.15"}[2h])) / sum(rate(riskaura_decision_latency_seconds_count[2h]))
+      - record: riskaura:decision_latency:bad_ratio_6h
+        expr: 1 - sum(rate(riskaura_decision_latency_seconds_bucket{le="0.15"}[6h])) / sum(rate(riskaura_decision_latency_seconds_count[6h]))
+      - record: riskaura:decision_latency:bad_ratio_1d
+        expr: 1 - sum(rate(riskaura_decision_latency_seconds_bucket{le="0.15"}[1d])) / sum(rate(riskaura_decision_latency_seconds_count[1d]))
+      - record: riskaura:decision_latency:p99_5m
+        expr: histogram_quantile(0.99, sum(rate(riskaura_decision_latency_seconds_bucket[5m])) by (le))
+
+      # ---- availability SLI, 5xx ratio per component ----
+      - record: riskaura:http_availability:bad_ratio_5m
+        expr: sum by (component) (rate(riskaura_http_requests_total{status=~"5.."}[5m])) / sum by (component) (rate(riskaura_http_requests_total[5m]))
+      - record: riskaura:http_availability:bad_ratio_30m
+        expr: sum by (component) (rate(riskaura_http_requests_total{status=~"5.."}[30m])) / sum by (component) (rate(riskaura_http_requests_total[30m]))
+      - record: riskaura:http_availability:bad_ratio_1h
+        expr: sum by (component) (rate(riskaura_http_requests_total{status=~"5.."}[1h])) / sum by (component) (rate(riskaura_http_requests_total[1h]))
+      - record: riskaura:http_availability:bad_ratio_2h
+        expr: sum by (component) (rate(riskaura_http_requests_total{status=~"5.."}[2h])) / sum by (component) (rate(riskaura_http_requests_total[2h]))
+      - record: riskaura:http_availability:bad_ratio_6h
+        expr: sum by (component) (rate(riskaura_http_requests_total{status=~"5.."}[6h])) / sum by (component) (rate(riskaura_http_requests_total[6h]))
+      - record: riskaura:http_availability:bad_ratio_1d
+        expr: sum by (component) (rate(riskaura_http_requests_total{status=~"5.."}[1d])) / sum by (component) (rate(riskaura_http_requests_total[1d]))
+
+      # ---- error budgets over 30 days (1 = untouched, 0 = spent, < 0 = SLO missed) ----
+      - record: riskaura:latency_error_budget_remaining:30d
+        expr: 1 - avg_over_time(riskaura:decision_latency:bad_ratio_5m[30d]) / (1 - 0.99)
+      - record: riskaura:availability_error_budget_remaining:30d
+        expr: 1 - avg_over_time(riskaura:http_availability:bad_ratio_5m[30d]) / (1 - 0.999)
+
+  - name: riskaura-slo-burn-rate
+    rules:
+      # 14.4x burn: 2% of the 30-day latency budget in one hour. Page.
+      - alert: DecisionLatencyBudgetBurnFast
+        expr: |
+          riskaura:decision_latency:bad_ratio_1h > (14.4 * (1 - 0.99))
+          and riskaura:decision_latency:bad_ratio_5m > (14.4 * (1 - 0.99))
+        labels: { severity: page, slo: latency }
+        annotations:
+          summary: "Decision latency budget burning 14x too fast (1h and 5m windows)"
+          runbook: "docs/runbook.md#decisionlatencybudgetburnfast"
+      # 6x burn: 5% of the budget in six hours. Page.
+      - alert: DecisionLatencyBudgetBurnSlow
+        expr: |
+          riskaura:decision_latency:bad_ratio_6h > (6 * (1 - 0.99))
+          and riskaura:decision_latency:bad_ratio_30m > (6 * (1 - 0.99))
+        labels: { severity: page, slo: latency }
+        annotations:
+          summary: "Decision latency budget burning 6x too fast (6h and 30m windows)"
+          runbook: "docs/runbook.md#decisionlatencybudgetburnslow"
+      # 3x burn over a day: slow leak. Ticket.
+      - alert: DecisionLatencyBudgetBurnTrend
+        expr: |
+          riskaura:decision_latency:bad_ratio_1d > (3 * (1 - 0.99))
+          and riskaura:decision_latency:bad_ratio_2h > (3 * (1 - 0.99))
+        labels: { severity: ticket, slo: latency }
+        annotations:
+          summary: "Decision latency budget burning 3x too fast over a day"
+          runbook: "docs/runbook.md#decisionlatencybudgetburntrend"
+
+      - alert: AvailabilityBudgetBurnFast
+        expr: |
+          riskaura:http_availability:bad_ratio_1h > (14.4 * (1 - 0.999))
+          and riskaura:http_availability:bad_ratio_5m > (14.4 * (1 - 0.999))
+        labels: { severity: page, slo: availability }
+        annotations:
+          summary: "{{ $labels.component }} is burning its availability budget 14x too fast"
+          runbook: "docs/runbook.md#availabilitybudgetburnfast"
+      - alert: AvailabilityBudgetBurnSlow
+        expr: |
+          riskaura:http_availability:bad_ratio_6h > (6 * (1 - 0.999))
+          and riskaura:http_availability:bad_ratio_30m > (6 * (1 - 0.999))
+        labels: { severity: page, slo: availability }
+        annotations:
+          summary: "{{ $labels.component }} is burning its availability budget 6x too fast"
+          runbook: "docs/runbook.md#availabilitybudgetburnslow"
+      - alert: AvailabilityBudgetBurnTrend
+        expr: |
+          riskaura:http_availability:bad_ratio_1d > (3 * (1 - 0.999))
+          and riskaura:http_availability:bad_ratio_2h > (3 * (1 - 0.999))
+        labels: { severity: ticket, slo: availability }
+        annotations:
+          summary: "{{ $labels.component }} is burning its availability budget 3x too fast over a day"
+          runbook: "docs/runbook.md#availabilitybudgetburntrend"

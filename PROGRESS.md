@@ -41,6 +41,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T45 OpenTelemetry tracing (cloud)
 - `services/common/tracing.py`: off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set (compose passes it through, default empty). Spans: `gateway.ingest` -> Kafka headers (W3C traceparent) -> `feature.handle`/`feature.compute` -> `scoring.score` -> `db.decisions.commit`. Jaeger was already in the `monitoring` profile. `EventProducer.produce` takes optional `headers`. Tests with the in-memory exporter (`tests/test_tracing.py`).
 
+## 2026-12-12 — T46 SLOs and error budgets (cloud)
+- `monitoring/prometheus/slo.yml` (loaded by prometheus.yml): latency SLI (share <= 150 ms, 99% target) and availability SLI (non-5xx per component, 99.9%), windows 5m..1d, 30-day budgets, six multi-window burn-rate alerts (14.4x page, 6x page, 3x ticket), runbook sections added. `docs/slo.md` has targets and policy. Grafana gets two budget gauges. `tests/test_slo.py` checks parse, metric names, thresholds, runbook anchors and the dashboard. promtool is not on the image, so PromQL is checked by structure only.
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:
