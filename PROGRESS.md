@@ -31,3 +31,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - T08 done: ml/train_gbm.py (LightGBM/XGBoost/CatBoost, isotonic calibration on valid week, MLflow with local mlruns/ via MLFLOW_ALLOW_FILE_STORE), PR-AUC + recall@0.5/1/2% review; small-data test ~10 s. Decision: Louvain will use networkx built-in (python-louvain fails to build here).
 - T09 done: ml/train_anomaly.py (IsolationForest + torch autoencoder on legit only, unseen_fraud_experiment per-layer recall on synthetic_identity/dormant_account_revival). Real numbers need a full simulator run; not measured here.
 - T10 done: services/scoring/combiner.py (weighted, missing-layer renormalised, rule DECLINE override) + ml/thresholds.py (cost grid search).
+- T11 done: ml/explain.py (TreeSHAP top-k positive contributions -> template reason codes).
