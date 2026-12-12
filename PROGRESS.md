@@ -23,6 +23,7 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 
 - 2026-12-11 — Repo skeleton, docs, Docker Compose (profiles), Avro schemas, Postgres schema, simulator v1 with 12 scenarios. Measured: 50k users x 7 days = 552k txns, fraud rate 0.235%, ~1.6 s per simulated day. Replay to Kafka written but not yet run (Docker not started). Next: TASKS.md T01-T07.
 - 2026-12-11 — T01-T05, T07: shared settings/logging/PII masking, Pydantic models matched to Avro, JWT+RBAC, gateway service, Redis online features, rules engine. 60 tests pass (Python 3.12.10 venv). Next: scoring service + feature consumer, then Docker integration once Docker data is on D:.
+- 2026-12-12 (cloud) — T23: scoring service `services/scoring/{engine,main}.py`: rules+GBM+anomaly layers, missing/failing layer skipped (degraded), POST /v1/score (sync, read-only Redis features), `txn.features` consumer -> `txn.decision` with bad records to `txn.dlq`. Message format `{"txn": {...}, "features": {...}}`. Models from `MODEL_DIR` (`gbm.joblib`, `anomaly.joblib`, `rules.json`); no auth on /v1/score (internal only). 18 tests. Left out: GNN layer (needs graph state), T28 challenger.
 
 ## Environment notes
 

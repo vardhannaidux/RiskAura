@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60
 
     mlflow_tracking_uri: str = "http://localhost:5000"
+    model_dir: str = "models"
 
     scoring_url: str = "http://localhost:8002"
     model_timeout_ms: int = 80

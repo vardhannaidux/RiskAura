@@ -9,6 +9,7 @@ log = logging.getLogger(__name__)
 
 TOPIC_RAW = "txn.raw"
 TOPIC_ENRICHED = "txn.enriched"
+TOPIC_FEATURES = "txn.features"
 TOPIC_DECISION = "txn.decision"
 TOPIC_ALERTS = "alerts"
 TOPIC_LABELS = "labels"

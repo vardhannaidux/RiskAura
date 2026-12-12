@@ -71,7 +71,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 
 ## Phase 6 — Wiring, MLOps, monitoring (parallel: cloud agent takes from T23 upward, local agent from T34 downward; claim with `[~] <who> (started <UTC time>)` before starting)
 
-- [~] cloud (started 05:45) **T23 — Scoring service** (`services/scoring/main.py`): FastAPI `POST /v1/score` + Kafka consumer `txn.features` → `txn.decision`. Loads rules (T07), GBM/anomaly models from a model dir (joblib), combiner (T10), SHAP reasons (T11). Missing model → that layer skipped, never crash. p99 latency test with fakes.
+- [x] **T23 — Scoring service** (`services/scoring/main.py`): FastAPI `POST /v1/score` + Kafka consumer `txn.features` → `txn.decision`. Loads rules (T07), GBM/anomaly models from a model dir (joblib), combiner (T10), SHAP reasons (T11). Missing model → that layer skipped, never crash. p99 latency test with fakes.
 - [~] cloud (started 05:53) **T24 — Feature service loop** (`services/feature/main.py`): consume `txn.raw`, compute T05 features, update Redis, produce `txn.features` (txn + features). Graceful shutdown, DLQ on bad records. Tests with fake consumer/producer and fakeredis.
 - [ ] **T25 — Postgres case repository** (`services/case/repo_pg.py`): SQLAlchemy async implementation of `CaseRepository` against `db/init/001_schema.sql` tables, plus a `txn.decision` consumer that opens cases for REVIEW. Tests on aiosqlite.
 - [ ] **T26 — MLflow registry adapter** (`ml/registry_mlflow.py`): implements `ModelRegistry` from `ml/retrain.py` with champion/challenger aliases. Tests against a local file-store MLflow in a tmp dir.
