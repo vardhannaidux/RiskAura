@@ -50,3 +50,4 @@ Thumbs.db
 # CatBoost training scratch
 catboost_info/
 reports/eval/run.log
+reports/drift/

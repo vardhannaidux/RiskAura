@@ -14,9 +14,19 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from fastapi import (
+    BackgroundTasks,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 
 from services.common import metrics as M
+from services.common import retrain_trigger
 from services.common.auth import ROLE_RANK, decode_token
 from services.common.events import TOPIC_ALERTS, TOPIC_DECISION
 from services.common.logging import setup_logging
@@ -136,14 +146,19 @@ def create_app(source: Source | None = None, hub: Hub | None = None) -> FastAPI:
         return {"status": "ok", "service": SERVICE, "clients": len(hub.subs)}
 
     @app.post("/internal/alertmanager")
-    async def alertmanager_webhook(payload: dict[str, Any], authorization: str | None = Header(None)) -> dict:
-        """Alertmanager webhook -> dashboard alerts. Needs `Bearer $ALERT_WEBHOOK_TOKEN` when that is set."""
+    async def alertmanager_webhook(payload: dict[str, Any], background: BackgroundTasks,
+                                   authorization: str | None = Header(None)) -> dict:
+        """Alertmanager webhook -> dashboard alerts. Needs `Bearer $ALERT_WEBHOOK_TOKEN` when that is set.
+
+        A firing FeatureDriftPSI also starts the Airflow retrain DAG (no-op unless AIRFLOW_API_URL is set).
+        """
         token = os.environ.get("ALERT_WEBHOOK_TOKEN")
         if token and authorization != f"Bearer {token}":
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad webhook token")
         alerts = alerts_from_alertmanager(payload)
         for a in alerts:
             hub.publish(TOPIC_ALERTS, a)
+        background.add_task(retrain_trigger.trigger_retrain, payload)
         return {"published": len(alerts)}
 
     @app.websocket("/ws")

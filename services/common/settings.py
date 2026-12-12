@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     rate_limit_per_second: float = 2000.0
     rate_limit_burst: int = 4000
 
+    # Drift-triggered retraining: unset airflow_api_url = the FeatureDriftPSI alert does not start a DAG.
+    airflow_api_url: str | None = None          # e.g. http://airflow-webserver:8080
+    airflow_api_user: str | None = None
+    airflow_api_password: str | None = None
+    airflow_retrain_dag: str = "retrain_gbm"
+
     @property
     def postgres_dsn(self) -> str:
         return (f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"

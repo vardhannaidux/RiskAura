@@ -8,6 +8,10 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T35 concept-drift injector (cloud)
 - `simulator/drift.py` `apply_fraud_drift`: fraud rows drift with probability = strength across amount mix, hour (+8 h max, same day), APP->INTENT channel and payee = aged mule (>=120 days). Wired into `Simulator.day`/`inject`; `SimConfig.drift_rate` + CLI `--drift-rate`. Tests: `tests/test_sim_drift.py` (PSI of amount/hour rises with strength).
 
+## 2026-12-12 — T36 drift reports + drift-triggered retraining (cloud)
+- `ml/drift_report.py`: PSI + KS per feature and score drift -> `drift.json` + `drift.html`. Evidently 0.4 fails to import with the pinned pandas on 3.12, so the pandas/scipy fallback is used (scipy added to the ml extra). CLI `python -m ml.drift_report`.
+- `services/common/retrain_trigger.py`: firing `FeatureDriftPSI` on `/internal/alertmanager` POSTs a dagRun to Airflow REST (`AIRFLOW_API_URL/USER/PASSWORD`, DAG `retrain_gbm`); no-op when URL unset; errors logged, webhook unaffected. Tests mock HTTP.
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:
