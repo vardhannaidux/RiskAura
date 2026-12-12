@@ -1,0 +1,208 @@
+"""Case service (feature 29-30): analyst review queue, labels -> Kafka `labels`, append-only audit log.
+
+Storage is behind ``CaseRepository`` (in-memory here; a Postgres implementation maps to the `cases`,
+`labels` and `audit_log` tables in db/init/001_schema.sql).
+"""
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import asdict, dataclass, field
+from typing import Any, Protocol
+
+from fastapi import Depends, FastAPI, HTTPException
+from pydantic import BaseModel
+
+from services.common import metrics as M
+from services.common.auth import InMemoryUserStore, Principal, UserStore, login, require_role
+from services.common.events import TOPIC_LABELS, EventProducer, KafkaEventProducer
+from services.common.logging import setup_logging
+from services.common.models import AnalystLabel
+from services.common.settings import get_settings
+
+SERVICE = "case"
+log = setup_logging(SERVICE)
+
+REVIEW_THRESHOLD = 0.3
+DECLINE_THRESHOLD = 0.8
+OPEN_STATUSES = ("OPEN", "IN_REVIEW")
+
+
+def priority(risk_score: float, review: float = REVIEW_THRESHOLD, decline: float = DECLINE_THRESHOLD) -> float:
+    """Active-learning priority in [0, 1]: 1 when the score sits exactly on a decision threshold
+    (the model is least sure there), falling linearly to 0 at a distance of 0.25."""
+    d = min(abs(risk_score - review), abs(risk_score - decline))
+    return max(0.0, 1.0 - d / 0.25)
+
+
+@dataclass
+class Case:
+    case_id: str
+    txn_id: str
+    payer_id: str
+    risk_score: float
+    decision: str
+    reason_codes: list[str]
+    priority: float
+    status: str = "OPEN"
+    assigned_to: str | None = None
+    created_at: int = field(default_factory=lambda: int(time.time() * 1000))
+    resolved_at: int | None = None
+    notes: str | None = None
+
+
+class CaseRepository(Protocol):
+    def add(self, case: Case) -> bool: ...
+    def get(self, case_id: str) -> Case | None: ...
+    def list(self, status: str | None, limit: int) -> list[Case]: ...
+    def save(self, case: Case) -> None: ...
+    def audit(self, actor: str, action: str, entity_type: str, entity_id: str, details: dict[str, Any]) -> None: ...
+    def audit_entries(self, limit: int) -> list[dict[str, Any]]: ...
+
+
+class InMemoryCaseRepository:
+    def __init__(self) -> None:
+        self._cases: dict[str, Case] = {}
+        self._audit: list[dict[str, Any]] = []
+        self._lock = threading.Lock()
+
+    def add(self, case: Case) -> bool:
+        with self._lock:
+            if case.case_id in self._cases:
+                return False
+            self._cases[case.case_id] = case
+            return True
+
+    def get(self, case_id: str) -> Case | None:
+        return self._cases.get(case_id)
+
+    def list(self, status: str | None, limit: int) -> list[Case]:
+        rows = [c for c in self._cases.values() if status is None or c.status == status]
+        return sorted(rows, key=lambda c: (-c.priority, c.created_at))[:limit]
+
+    def save(self, case: Case) -> None:
+        self._cases[case.case_id] = case
+
+    def audit(self, actor: str, action: str, entity_type: str, entity_id: str, details: dict[str, Any]) -> None:
+        with self._lock:   # append-only: there is deliberately no update/delete method
+            self._audit.append({"id": len(self._audit) + 1, "at": int(time.time() * 1000), "actor": actor,
+                                "action": action, "entity_type": entity_type, "entity_id": entity_id,
+                                "details": details})
+
+    def audit_entries(self, limit: int) -> list[dict[str, Any]]:
+        return self._audit[-limit:][::-1]
+
+
+class LabelRequest(BaseModel):
+    is_fraud: bool
+    fraud_type: str | None = None
+    notes: str | None = None
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class DecisionIn(BaseModel):
+    txn_id: str
+    payer_id: str
+    decision: str
+    risk_score: float
+    reason_codes: list[str] = []
+
+
+def open_case(repo: CaseRepository, d: DecisionIn, actor: str = "system") -> Case | None:
+    """Create a case for a REVIEW decision. Idempotent per txn (case_id = 'C-<txn_id>')."""
+    if d.decision != "REVIEW":
+        return None
+    case = Case(case_id=f"C-{d.txn_id}", txn_id=d.txn_id, payer_id=d.payer_id, risk_score=d.risk_score,
+                decision=d.decision, reason_codes=d.reason_codes, priority=priority(d.risk_score))
+    if not repo.add(case):
+        return repo.get(case.case_id)
+    repo.audit(actor, "CASE_OPENED", "case", case.case_id, {"txn_id": d.txn_id, "priority": case.priority})
+    return case
+
+
+def create_app(repo: CaseRepository | None = None, producer: EventProducer | None = None,
+               users: UserStore | None = None) -> FastAPI:
+    s = get_settings()
+    repo = repo or InMemoryCaseRepository()
+    state: dict[str, Any] = {"producer": producer, "users": users}
+    app = FastAPI(title="Risk Aura case service", version="0.1.0")
+    M.mount_metrics(app)
+
+    def prod() -> EventProducer:
+        if state["producer"] is None:
+            state["producer"] = KafkaEventProducer(s.kafka_bootstrap, client_id=SERVICE)
+        return state["producer"]
+
+    @app.get("/healthz")
+    def healthz() -> dict:
+        return {"status": "ok", "service": SERVICE}
+
+    @app.post("/v1/auth/login")
+    def do_login(req: LoginRequest) -> dict:
+        if state["users"] is None:
+            state["users"] = InMemoryUserStore()
+        return {"access_token": login(state["users"], req.username, req.password), "token_type": "bearer"}
+
+    @app.post("/v1/cases", status_code=201)
+    def create_case(d: DecisionIn, p: Principal = Depends(require_role("admin"))) -> dict:
+        case = open_case(repo, d, p.username)
+        if case is None:
+            raise HTTPException(422, "only REVIEW decisions open cases")
+        return asdict(case)
+
+    @app.get("/v1/cases")
+    def list_cases(status: str | None = "OPEN", limit: int = 50,
+                   _: Principal = Depends(require_role("viewer"))) -> list[dict]:
+        if status is not None and status not in ("OPEN", "IN_REVIEW", "CONFIRMED_FRAUD", "FALSE_POSITIVE"):
+            raise HTTPException(422, "unknown status")
+        return [asdict(c) for c in repo.list(status, max(1, min(limit, 500)))]
+
+    @app.get("/v1/cases/{case_id}")
+    def get_case(case_id: str, _: Principal = Depends(require_role("viewer"))) -> dict:
+        c = repo.get(case_id)
+        if c is None:
+            raise HTTPException(404, "case not found")
+        return asdict(c)
+
+    @app.post("/v1/cases/{case_id}/assign")
+    def assign(case_id: str, p: Principal = Depends(require_role("analyst"))) -> dict:
+        c = repo.get(case_id)
+        if c is None:
+            raise HTTPException(404, "case not found")
+        if c.status not in OPEN_STATUSES:
+            raise HTTPException(409, "case already resolved")
+        c.assigned_to, c.status = p.username, "IN_REVIEW"
+        repo.save(c)
+        repo.audit(p.username, "CASE_ASSIGNED", "case", case_id, {})
+        return asdict(c)
+
+    @app.post("/v1/cases/{case_id}/label")
+    def label(case_id: str, req: LabelRequest, p: Principal = Depends(require_role("analyst"))) -> dict:
+        c = repo.get(case_id)
+        if c is None:
+            raise HTTPException(404, "case not found")
+        if c.status not in OPEN_STATUSES:
+            raise HTTPException(409, "case already resolved")
+        now = int(time.time() * 1000)
+        lab = AnalystLabel(txn_id=c.txn_id, case_id=c.case_id, analyst_id=p.username, labelled_at=now,
+                           is_fraud=req.is_fraud, fraud_type=req.fraud_type, notes=req.notes)
+        prod().produce(TOPIC_LABELS, c.txn_id, lab.model_dump(mode="json"))
+        c.status = "CONFIRMED_FRAUD" if req.is_fraud else "FALSE_POSITIVE"
+        c.resolved_at, c.notes = now, req.notes
+        repo.save(c)
+        repo.audit(p.username, "CASE_LABELLED", "case", case_id, {"is_fraud": req.is_fraud,
+                                                                   "fraud_type": req.fraud_type})
+        return asdict(c)
+
+    @app.get("/v1/audit")
+    def audit(limit: int = 100, _: Principal = Depends(require_role("admin"))) -> list[dict]:
+        return repo.audit_entries(max(1, min(limit, 1000)))
+
+    return app
+
+
+app = create_app()

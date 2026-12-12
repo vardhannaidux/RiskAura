@@ -34,3 +34,4 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 - T11 done: ml/explain.py (TreeSHAP top-k positive contributions -> template reason codes).
 - T12 done: ml/graph.py (money+device graph, PageRank, degrees, flow-through, BFS distance to known mules, networkx Louvain, precision@k). Small simulator check (3k users, 4 days, boosted mule rates, 20% mules revealed): precision@20=1.0, @100=0.36 (48 hidden mules) vs 1.5% base rate - toy scale, not a benchmark.
 - T13 done: ml/gnn.py (PyG GraphSAGE, label-free node features from ml.graph, train on earlier window / precision@k on later-window graph). Toy-scale test only; torch + torch_geometric are not in pyproject extras yet (added to ml extra).
+- T14 done: services/case (queue by uncertainty priority, assign/label endpoints, labels topic, append-only audit via repository interface; in-memory repo, Postgres repo + decision consumer still to do). Decision: only REVIEW decisions open cases.
