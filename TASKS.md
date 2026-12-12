@@ -42,7 +42,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 - [x] **T08 — Training script, supervised layer** (`ml/train_gbm.py`)
   Time split (weeks 1–6 train, 7 valid, 8 test) on simulator output; LightGBM with class weights vs XGBoost vs CatBoost; isotonic calibration; log to MLflow if `MLFLOW_TRACKING_URI` set else local `mlruns/`. Report PR-AUC and recall at 0.5/1/2 % review rate. Small-data test that runs in < 60 s.
 
-- [~] night/tasks-1 (run started 04:59 UTC) **T09 — Anomaly layer** (`ml/train_anomaly.py`)
+- [x] **T09 — Anomaly layer** (`ml/train_anomaly.py`)
   Isolation Forest + PyTorch autoencoder (reconstruction error) trained on legitimate traffic only. Unseen-fraud experiment: hold out `synthetic_identity` and `dormant_account_revival` from GBM training, report recall of each layer on them.
 
 - [ ] **T10 — Cost-based threshold + combiner** (`services/scoring/combiner.py`, `ml/thresholds.py`)
