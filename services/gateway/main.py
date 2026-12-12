@@ -6,7 +6,6 @@ POST /v1/score         sync path   -> scoring service, returns the decision (pay
 from __future__ import annotations
 
 import json
-import os
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -18,13 +17,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
 from services.common import metrics as M
-from services.common.auth import InMemoryUserStore, Principal, UserStore, login, require_role
+from services.common.auth import Principal, UserStore, login, require_role
 from services.common.events import TOPIC_DLQ, TOPIC_RAW, EventProducer, KafkaEventProducer
 from services.common.idempotency import IdempotencyGuard
 from services.common.logging import log_event, setup_logging
 from services.common.models import Transaction
 from services.common.ratelimit import TokenBucketLimiter
 from services.common.settings import get_settings
+from services.common.users import default_user_store
 
 SERVICE = "gateway"
 log = setup_logging(SERVICE)
@@ -46,15 +46,6 @@ def http_scorer(base_url: str, timeout_ms: int) -> Scorer:
         return r.json()
 
     return score
-
-
-def dev_user_store() -> InMemoryUserStore:
-    """Local-dev users. Replaced by the users table once the case service owns accounts."""
-    pw = os.environ.get("RISKAURA_DEV_PASSWORD", "riskaura-dev")
-    store = InMemoryUserStore()
-    for name, role in (("admin", "admin"), ("analyst", "analyst"), ("viewer", "viewer")):
-        store.add(name, pw, role)
-    return store
 
 
 def create_app(producer: EventProducer | None = None, redis=None, scorer: Scorer | None = None,
@@ -84,7 +75,7 @@ def create_app(producer: EventProducer | None = None, redis=None, scorer: Scorer
 
     def user_store() -> UserStore:
         if state["users"] is None:
-            state["users"] = dev_user_store()
+            state["users"] = default_user_store()
         return state["users"]
 
     @app.middleware("http")

@@ -24,6 +24,9 @@ class Settings(BaseSettings):
 
     jwt_secret: str = "dev-only-insecure-secret-change-me"
     jwt_expire_minutes: int = 60
+    users_backend: str = "dev"          # "db" = users table, "dev" = in-memory dev accounts
+    admin_username: str = "admin"
+    admin_password: str | None = None   # seeds the admin on first start when users_backend = "db"
 
     mlflow_tracking_uri: str = "http://localhost:5000"
     model_dir: str = "models"

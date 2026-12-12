@@ -14,11 +14,12 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
 from services.common import metrics as M
-from services.common.auth import InMemoryUserStore, Principal, UserStore, login, require_role
+from services.common.auth import Principal, UserStore, login, require_role
 from services.common.events import TOPIC_LABELS, EventProducer, KafkaEventProducer
 from services.common.logging import setup_logging
 from services.common.models import AnalystLabel
 from services.common.settings import get_settings
+from services.common.users import default_user_store
 
 SERVICE = "case"
 log = setup_logging(SERVICE)
@@ -153,7 +154,7 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
     @app.post("/v1/auth/login")
     def do_login(req: LoginRequest) -> dict:
         if state["users"] is None:
-            state["users"] = InMemoryUserStore()
+            state["users"] = default_user_store()
         return {"access_token": login(state["users"], req.username, req.password), "token_type": "bearer"}
 
     @app.post("/v1/cases", status_code=201)
