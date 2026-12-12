@@ -21,6 +21,7 @@ import pandas as pd
 from ml.features_offline import build_features
 from ml.graph import evaluate_mule_precision
 from ml.graph_features import GRAPH_COLUMNS
+from ml.quality import assert_quality, report_as_dict, run_checks
 from ml.thresholds import find_thresholds, total_cost
 from ml.train_anomaly import AutoencoderLayer, IForestLayer, unseen_fraud_experiment
 from ml.train_gbm import MODELS, evaluate, fit_calibrated, select_best, time_split
@@ -106,6 +107,10 @@ def run(cfg: SimConfig, n_estimators: int = 300, ae_epochs: int = 15, gnn: bool 
                    "by_scenario": txns.loc[txns["label_is_fraud"], "label_scenario"].value_counts().to_dict()}
     log(f"  {len(txns):,} txns, {out['data']['fraud']:,} fraud ({out['data']['fraud_rate']:.3%})")
 
+    log("data-quality checks ...")
+    quality = run_checks(txns, accounts)
+    out["quality"] = report_as_dict(quality)
+    assert_quality(quality)  # stop before training on bad data
     log("building features ...")
     feats = build_features(txns, accounts, graph=True)
     train, valid, test = time_split(feats)

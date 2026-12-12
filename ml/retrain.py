@@ -63,9 +63,15 @@ class RetrainResult:
     reason: str
 
 
-def build_features_step(data_dir: str | Path, out_path: str | Path) -> str:
+def build_features_step(data_dir: str | Path, out_path: str | Path, *, check: bool = True) -> str:
+    """Data-quality gate (ml.quality) first, then offline features. Raises QualityError on failure."""
+    from ml.quality import assert_quality, run_checks
+
     accounts = pd.read_parquet(Path(data_dir) / "accounts.parquet")
-    feats = build_features(load_transactions(data_dir), accounts)
+    txns = load_transactions(data_dir)
+    if check:
+        assert_quality(run_checks(txns, accounts))
+    feats = build_features(txns, accounts)
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     feats.to_parquet(out_path, index=False)
     return str(out_path)

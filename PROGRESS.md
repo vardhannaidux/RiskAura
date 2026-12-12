@@ -26,6 +26,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T40 harder simulated fraud (cloud)
 - `simulator/camouflage.py` + `SimConfig.camouflage` + CLI `--camouflage`: a share of fraud (by level) mimics the victim's amount, active hour, channel and device, pays aged mule accounts, and spreads each incident's hops by up to 4 h. Measured XGBoost test PR-AUC on a 4k-user/28-day sim: 0.97 at 0, 0.91 at 0.5, 0.86 at 1 (test `test_pr_auc_falls_as_camouflage_rises`). Note: amount/hour/channel alone barely moved PR-AUC; device and aged-mule mimicry were needed.
 
+## 2026-12-12 — T41 data-quality checks (cloud)
+- `ml/quality.py`: pandas fallback (Great Expectations not installed on this stack): no nulls in key fields, amount > 0, fraud rate in band, per-payer event-time monotonic, and a point-in-time leakage check (early rows' features unchanged when later rows are added). Run in `ml/evaluate.run` and in `ml.retrain.build_features_step` (the Airflow DAG's feature task), which raises `QualityError` on failure. Tests in `tests/test_quality.py`.
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:
