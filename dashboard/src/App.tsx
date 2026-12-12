@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import Layout from "@/components/Layout";
+import Attacks from "@/pages/Attacks";
 import Cases from "@/pages/Cases";
 import ControlRoom from "@/pages/ControlRoom";
 import Graph from "@/pages/Graph";
@@ -15,6 +16,7 @@ export default function App() {
         <Route path="cases" element={<Cases />} />
         <Route path="graph" element={<Graph />} />
         <Route path="models" element={<Models />} />
+        <Route path="attacks" element={<Attacks />} />
       </Route>
     </Routes>
   );
