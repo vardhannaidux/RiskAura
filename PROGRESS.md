@@ -1,4 +1,4 @@
-ALL TASKS DONE (T01-T22). Remaining follow-ups are listed in the log below.
+T01-T22 done. Phase 6 (T23-T34) in progress: cloud agent works up from T23, local agent down from T34.
 
 # Progress
 
