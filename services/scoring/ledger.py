@@ -29,7 +29,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
-from services.common import audit
+from services.common import audit, tracing
 
 CONSUMER_GROUP = "scoring"
 _JSON = sa.JSON().with_variant(JSONB(), "postgresql")
@@ -110,6 +110,10 @@ class DecisionLedger:
         batch = list(records)
         if not batch:
             return 0
+        with tracing.span("db.decisions.commit", attributes={"records": len(batch)}):
+            return self._commit(batch, now)
+
+    def _commit(self, batch: list[Processed], now: datetime | None) -> int:
         ins = _insert(self.engine)
         now = now or datetime.now(UTC)
         newest: dict[tuple[str, int], int] = {}
@@ -151,10 +155,10 @@ class Outbox:
     batch commits, so a rolled-back batch never leaks decisions downstream."""
 
     def __init__(self) -> None:
-        self.messages: list[tuple[str, str | None, Any]] = []
+        self.messages: list[tuple[str, str | None, Any, dict[str, str] | None]] = []
 
-    def produce(self, topic: str, key: str | None, value: Any) -> None:
-        self.messages.append((topic, key, value))
+    def produce(self, topic: str, key: str | None, value: Any, headers: dict[str, str] | None = None) -> None:
+        self.messages.append((topic, key, value, headers))
 
     def flush(self) -> None:
         return None
@@ -184,8 +188,8 @@ def run_exactly_once(source: Source, ledger: DecisionLedger, handler: Callable[[
         if not batch:
             return
         counters["stored"] += ledger.commit(batch)
-        for topic, key, value in outbox.messages:
-            producer.produce(topic, key, value)
+        for topic, key, value, headers in outbox.messages:
+            producer.produce(topic, key, value, headers=headers)
         producer.flush()
         for rec in batch:
             last_seen[(rec.topic, rec.partition)] = rec.offset
@@ -225,6 +229,7 @@ class KafkaOffsetSource:  # pragma: no cover - needs a broker; exercised in the 
         from confluent_kafka import Consumer
 
         self._ledger = ledger
+        self.last_headers: dict[str, Any] = {}
         self._c = Consumer({"bootstrap.servers": bootstrap, "group.id": f"{ledger.group}-exactly-once",
                             "enable.auto.commit": False, "auto.offset.reset": "earliest",
                             "topic.metadata.refresh.interval.ms": 10000})
@@ -241,6 +246,9 @@ class KafkaOffsetSource:  # pragma: no cover - needs a broker; exercised in the 
         msg = self._c.poll(timeout)
         if msg is None or msg.error():
             return None
+        from services.common.tracing import headers_from_kafka
+
+        self.last_headers = headers_from_kafka(msg.headers())
         return msg.topic(), msg.partition(), msg.offset(), msg.value()
 
     def close(self) -> None:

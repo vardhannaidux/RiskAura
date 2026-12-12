@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
 from services.common import metrics as M
+from services.common import tracing
 from services.common.auth import Principal, UserStore, login, require_role
 from services.common.events import TOPIC_DLQ, TOPIC_RAW, EventProducer, KafkaEventProducer
 from services.common.idempotency import IdempotencyGuard
@@ -55,6 +56,7 @@ def create_app(producer: EventProducer | None = None, redis=None, scorer: Scorer
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        tracing.setup_tracing(SERVICE)  # no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set
         if producer is None:
             state["producer"] = KafkaEventProducer(s.kafka_bootstrap, client_id=SERVICE)
         if redis is None:
@@ -120,7 +122,9 @@ def create_app(producer: EventProducer | None = None, redis=None, scorer: Scorer
             M.DUPLICATES.labels(SERVICE).inc()
             return JSONResponse({"txn_id": txn.txn_id, "status": "duplicate"}, status_code=200)
         try:
-            state["producer"].produce(TOPIC_RAW, txn.payer_id, txn.scoring_view())
+            with tracing.span("gateway.ingest", attributes={"txn.id": txn.txn_id}):
+                state["producer"].produce(TOPIC_RAW, txn.payer_id, txn.scoring_view(),
+                                          headers=tracing.inject_headers())
         except Exception:
             await guard().release(txn.txn_id)
             raise

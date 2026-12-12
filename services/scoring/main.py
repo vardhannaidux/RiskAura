@@ -22,6 +22,7 @@ from fastapi import FastAPI, HTTPException, Request
 from pydantic import ValidationError
 
 from services.common import metrics as M
+from services.common import tracing
 from services.common.events import TOPIC_DECISION, TOPIC_DLQ, TOPIC_FEATURES, EventProducer
 from services.common.logging import log_event, setup_logging
 from services.common.models import Transaction
@@ -88,7 +89,8 @@ class MessageSource(Protocol):
     def close(self) -> None: ...
 
 
-def handle_message(raw: bytes | str | dict[str, Any], engine: ScoringEngine, producer: EventProducer) -> dict[str, Any] | None:
+def handle_message(raw: bytes | str | dict[str, Any], engine: ScoringEngine, producer: EventProducer,
+                   headers: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """Score one ``txn.features`` record. Returns the decision, or None if it was sent to the DLQ.
 
     Accepts ``{"txn": {...}, "features": {...}}`` and the flat shape the feature service publishes,
@@ -103,6 +105,13 @@ def handle_message(raw: bytes | str | dict[str, Any], engine: ScoringEngine, pro
         M.DLQ.labels(SERVICE, "BAD_RECORD").inc()
         producer.produce(TOPIC_DLQ, None, {"reason": "BAD_RECORD", "error": str(e)[:500], "raw": str(raw)[:2000]})
         return None
+    with tracing.span("scoring.score", context=tracing.extract_context(headers),
+                      attributes={"txn.id": txn.get("txn_id", "")}):
+        return _score_and_publish(txn, feats, engine, producer)
+
+
+def _score_and_publish(txn: dict[str, Any], feats: dict[str, float], engine: ScoringEngine,
+                       producer: EventProducer) -> dict[str, Any] | None:
     t0 = time.perf_counter()
     try:
         decision = engine.score(txn, feats)
@@ -111,7 +120,7 @@ def handle_message(raw: bytes | str | dict[str, Any], engine: ScoringEngine, pro
         log_event(log, "scoring failed", txn_id=txn.get("txn_id"), error=type(e).__name__)
         producer.produce(TOPIC_DLQ, None, {"reason": "SCORING_ERROR", "txn_id": txn.get("txn_id"), "error": str(e)[:500]})
         return None
-    producer.produce(TOPIC_DECISION, decision["payer_id"], decision)
+    producer.produce(TOPIC_DECISION, decision["payer_id"], decision, headers=tracing.inject_headers())
     M.DECISIONS.labels(decision["decision"], str(decision["degraded"]).lower()).inc()
     M.DECISION_LATENCY.observe(time.perf_counter() - t0)
     return decision
@@ -126,7 +135,7 @@ def run_consumer(source: MessageSource, engine: ScoringEngine, producer: EventPr
             raw = source.poll(poll_timeout)
             if raw is None:
                 continue
-            handle_message(raw, engine, producer)
+            handle_message(raw, engine, producer, headers=getattr(source, "last_headers", None))
             source.commit()
             handled += 1
     finally:
@@ -150,6 +159,7 @@ class KafkaSource:
         msg = self._c.poll(timeout)
         if msg is None or msg.error():
             return None
+        self.last_headers = tracing.headers_from_kafka(msg.headers())
         return msg.value()
 
     def commit(self) -> None:
@@ -178,7 +188,11 @@ def _run_exactly_once_worker(s: Any, engine: ScoringEngine, producer: EventProdu
         AuditLog(db).record("scoring", "rules_loaded", "rules", fingerprint[0], {"rules_sha256": fingerprint[0],
                                                                               "count": fingerprint[1]})
     source = KafkaOffsetSource(s.kafka_bootstrap, ledger, TOPIC_FEATURES)
-    run_exactly_once(source, ledger, lambda raw, outbox: handle_message(raw, engine, outbox), producer, stop)
+
+    def handler(raw: Any, outbox: Any) -> dict[str, Any] | None:
+        return handle_message(raw, engine, outbox, headers=source.last_headers)
+
+    run_exactly_once(source, ledger, handler, producer, stop)
 
 
 def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventProducer | None = None,
@@ -187,6 +201,7 @@ def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventP
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        tracing.setup_tracing(SERVICE)  # no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set
         s = get_settings()
         if producer is None:
             from services.common.events import KafkaEventProducer

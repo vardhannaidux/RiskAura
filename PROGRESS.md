@@ -38,6 +38,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T44 append-only audit log (cloud)
 - `services/common/audit.py`: one `audit_log` table (same shape as the case service's). Written by: `decision_batch` (in the same transaction as the decisions, `services/scoring/ledger.py`), `rules_loaded` (scoring worker start, rules.json sha256), `model_promoted` / `model_rollback` (`ml/registry_mlflow.py`, `ml/cli.py rollback --audit-db`). Append-only: trigger in PostgreSQL (init SQL + migration; now also TRUNCATE), SQLite triggers via Alembic `0003_audit_log`, and no update/delete methods in the app. Tests: `tests/test_audit.py`.
 
+## 2026-12-12 — T45 OpenTelemetry tracing (cloud)
+- `services/common/tracing.py`: off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set (compose passes it through, default empty). Spans: `gateway.ingest` -> Kafka headers (W3C traceparent) -> `feature.handle`/`feature.compute` -> `scoring.score` -> `db.decisions.commit`. Jaeger was already in the `monitoring` profile. `EventProducer.produce` takes optional `headers`. Tests with the in-memory exporter (`tests/test_tracing.py`).
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:

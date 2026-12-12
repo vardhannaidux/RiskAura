@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from services.common import metrics as M
+from services.common import tracing
 from services.common.events import TOPIC_DLQ, TOPIC_FEATURES, TOPIC_RAW, EventProducer
 from services.common.models import Transaction
 from services.feature.features import OnlineFeatureStore
@@ -54,8 +55,15 @@ class FeatureProcessor:
             "source": SERVICE, "reason": reason, "errors": errors,
             "raw": text[:4000], "received_at": int(time.time() * 1000)})
 
-    def handle(self, raw: bytes | str | None) -> str:
-        """Returns ``ok`` or ``dlq``. Raises on infrastructure errors (Redis) so the caller can retry."""
+    def handle(self, raw: bytes | str | None, headers: dict[str, Any] | None = None) -> str:
+        """Returns ``ok`` or ``dlq``. Raises on infrastructure errors (Redis) so the caller can retry.
+
+        ``headers`` carry the gateway's trace context; the feature span and the outgoing record join it.
+        """
+        with tracing.span("feature.handle", context=tracing.extract_context(headers)):
+            return self._handle(raw)
+
+    def _handle(self, raw: bytes | str | None) -> str:
         try:
             payload = json.loads(raw) if raw is not None else None
         except ValueError as e:
@@ -71,9 +79,10 @@ class FeatureProcessor:
             self._dead_letter(raw, "schema", errors)
             return "dlq"
 
-        with M.FEATURE_LATENCY.time():
+        with M.FEATURE_LATENCY.time(), tracing.span("feature.compute"):
             feats = self.store.compute_and_update(txn)
-        self.producer.produce(TOPIC_FEATURES, txn["payer_id"], {**txn, "features": feats})
+        self.producer.produce(TOPIC_FEATURES, txn["payer_id"], {**txn, "features": feats},
+                              headers=tracing.inject_headers())
         return "ok"
 
 
@@ -107,7 +116,8 @@ def _process_with_retry(msg: ConsumedMessage, processor: FeatureProcessor, stop:
     """Retry the same record until it succeeds (ok/dlq) or shutdown is requested (returns None)."""
     while True:
         try:
-            return processor.handle(msg.value())
+            raw_headers = msg.headers() if callable(getattr(msg, "headers", None)) else None
+            return processor.handle(msg.value(), headers=tracing.headers_from_kafka(raw_headers))
         except Exception:  # Redis or producer failure: keep this offset, retry the same record
             log.exception("feature processing failed; retrying record")
             counts["retried"] += 1
@@ -121,6 +131,7 @@ def install_signal_handlers(stop: threading.Event) -> None:  # pragma: no cover 
 
 
 def main() -> None:  # pragma: no cover - needs broker and Redis
+    tracing.setup_tracing("feature")  # no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set
     import redis
     from confluent_kafka import Consumer as KafkaConsumer
     from prometheus_client import start_http_server

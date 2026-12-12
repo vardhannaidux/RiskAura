@@ -43,7 +43,7 @@ class Recorder:
     def __init__(self):
         self.sent = []
 
-    def produce(self, topic, key, value):
+    def produce(self, topic, key, value, headers=None):
         self.sent.append((topic, key, value))
 
     def flush(self):

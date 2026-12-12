@@ -92,7 +92,7 @@ services:
       kafka-init: { condition: service_completed_successfully, required: false }
     profiles: ["services", "all"]
     env_file: .env
-    environment: { KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres,
+    environment: { OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}", KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres,
                    SCORING_URL: "http://scoring:8000" }
     ports: ["8000:8000"]
 
@@ -103,7 +103,7 @@ services:
       kafka-init: { condition: service_completed_successfully, required: false }
     profiles: ["services", "all"]
     env_file: .env
-    environment: { KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres }
+    environment: { OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}", KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres }
     command: ["python", "-m", "services.feature.main"]   # Kafka consumer loop, /metrics on :8000
     ports: ["8001:8000"]
 
@@ -114,7 +114,7 @@ services:
       kafka-init: { condition: service_completed_successfully, required: false }
     profiles: ["services", "all"]
     env_file: .env
-    environment: { KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres, MLFLOW_TRACKING_URI: "http://mlflow:5000", SCORING_CONSUMER: "1" }
+    environment: { OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}", KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres, MLFLOW_TRACKING_URI: "http://mlflow:5000", SCORING_CONSUMER: "1" }
     ports: ["8002:8000"]
 
   case:

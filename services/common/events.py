@@ -18,7 +18,8 @@ TOPIC_SIM_CONTROL = "sim.control"
 
 
 class EventProducer(Protocol):
-    def produce(self, topic: str, key: str | None, value: dict[str, Any]) -> None: ...
+    def produce(self, topic: str, key: str | None, value: dict[str, Any],
+                headers: dict[str, str] | None = None) -> None: ...
     def flush(self, timeout: float = 5.0) -> None: ...
 
 
@@ -41,9 +42,12 @@ class KafkaEventProducer:
         if err is not None:
             log.error("kafka delivery failed topic=%s err=%s", msg.topic(), err)
 
-    def produce(self, topic: str, key: str | None, value: dict[str, Any]) -> None:
+    def produce(self, topic: str, key: str | None, value: dict[str, Any],
+                headers: dict[str, str] | None = None) -> None:
+        from services.common.tracing import kafka_headers
+
         self._p.produce(topic, key=key, value=json.dumps(value, default=str).encode(),
-                        on_delivery=self._on_delivery)
+                        headers=kafka_headers(headers) if headers else None, on_delivery=self._on_delivery)
         self._p.poll(0)
 
     def flush(self, timeout: float = 5.0) -> None:
@@ -55,9 +59,12 @@ class InMemoryProducer:
 
     def __init__(self) -> None:
         self.messages: list[tuple[str, str | None, dict[str, Any]]] = []
+        self.headers: list[dict[str, str]] = []
 
-    def produce(self, topic: str, key: str | None, value: dict[str, Any]) -> None:
+    def produce(self, topic: str, key: str | None, value: dict[str, Any],
+                headers: dict[str, str] | None = None) -> None:
         self.messages.append((topic, key, value))
+        self.headers.append(dict(headers or {}))
 
     def flush(self, timeout: float = 5.0) -> None:
         return None
