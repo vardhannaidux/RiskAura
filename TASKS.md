@@ -110,3 +110,4 @@ Spec feature numbers in brackets. Every task: unit tests that run without Docker
 - [~] local (started 13:09) **T54 — Playwright end to end** (`dashboard/e2e/`): log in, open Attack lab, launch a scenario, assert alerts appear (runs against the Compose stack; skipped in CI unless `RISKAURA_E2E=1`).
 - [~] local (started 13:09) **T55 — Locust load test** (`load/locustfile.py`, `scripts/load.ps1`): 100/500/1000 TPS against `/v1/score` and `/v1/transactions`; record p50/p99 and throughput in `docs/evaluation.md` and README.
 - [x] **T56 — Chaos tests** [60] (`tests/chaos/`, `scripts/chaos.ps1`): stop Kafka, scoring models, Redis in turn and show safe degradation (rules-only + degraded flag, Postgres fallback, resume from committed offsets without duplicates, DLQ keeps pipeline running); attack API added to Compose. Results table in README.
+
