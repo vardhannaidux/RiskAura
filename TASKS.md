@@ -39,7 +39,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 - [x] **T07 — Rules engine** (`services/scoring/rules.py`)
   Evaluate the JSON `expression` format used in `db/init/001_schema.sql` seed rules (`gt`, `gte`, `lt`, `eq`, `all`, `any`, `blocklisted`). Returns fired rule ids, actions and a rules score. Tests per operator.
 
-- [ ] **T08 — Training script, supervised layer** (`ml/train_gbm.py`)
+- [~] night/tasks-1 (run started 04:56 UTC) **T08 — Training script, supervised layer** (`ml/train_gbm.py`)
   Time split (weeks 1–6 train, 7 valid, 8 test) on simulator output; LightGBM with class weights vs XGBoost vs CatBoost; isotonic calibration; log to MLflow if `MLFLOW_TRACKING_URI` set else local `mlruns/`. Report PR-AUC and recall at 0.5/1/2 % review rate. Small-data test that runs in < 60 s.
 
 - [ ] **T09 — Anomaly layer** (`ml/train_anomaly.py`)
