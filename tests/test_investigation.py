@@ -87,6 +87,8 @@ def test_latest_reason_codes_come_from_the_newest_decided_transaction(graph):
     r = _run(build_investigation("A", graph, "admin"))
     assert r["reason_codes"]["txn_id"] == "T6"
     assert r["reason_codes"]["codes"] == ["amount 7x the usual", "new payee"]
+    assert r["reason_codes"]["risk_score"] == pytest.approx(0.61)
+    assert r["reason_codes"]["layer_scores"] == {}  # fixture decisions carry no layer scores
     assert _run(build_investigation("D", graph, "admin"))["reason_codes"] is None
 
 

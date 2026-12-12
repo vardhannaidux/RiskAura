@@ -6,6 +6,7 @@ export const NAV = [
   { to: "/transactions", label: "Transactions" },
   { to: "/cases", label: "Cases" },
   { to: "/graph", label: "Mule rings" },
+  { to: "/investigate", label: "Investigation" },
   { to: "/models", label: "Models" },
   { to: "/attacks", label: "Attack launcher" },
   { to: "/overview", label: "Overview" },

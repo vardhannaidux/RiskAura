@@ -165,8 +165,11 @@ async def build_investigation(account_id: str, source: InvestigationSource, role
     for t in timeline_rows[:timeline_limit]:
         d = decisions.get(t["txn_id"])
         if d:
+            layers = d.get("layer_scores") or {}
             reason = {"txn_id": d["txn_id"], "decided_at": d["decided_at"], "decision": d["decision"],
-                      "codes": list(d.get("reason_codes") or [])}
+                      "risk_score": float(d["risk_score"]), "codes": list(d.get("reason_codes") or []),
+                      # per-layer scores of that decision (for the breakdown bars); no per-feature SHAP is stored
+                      "layer_scores": {str(k): float(v) for k, v in layers.items() if isinstance(v, (int, float))}}
             break
 
     return {
