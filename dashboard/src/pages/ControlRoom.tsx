@@ -4,7 +4,7 @@ import { AlertList } from "@/components/AlertList";
 import { AttackLauncher } from "@/components/AttackLauncher";
 import { DecisionStream } from "@/components/DecisionStream";
 import { EmptyState } from "@/components/EmptyState";
-import { MapView } from "@/components/MapView";
+import { LazyMap } from "@/components/LazyMap";
 import { StatTile } from "@/components/StatTile";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSession } from "@/lib/api";
@@ -52,7 +52,7 @@ export default function ControlRoom() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <StatTile label="Decisions / min" value={String(k.perMinute)} icon={Activity}
           hint="last 60 seconds" series={series.map((b) => b.total)} />
         <StatTile label="In review" value={String(k.inReview)} icon={ScanEye} tone="warn"
@@ -104,7 +104,7 @@ export default function ControlRoom() {
 
       <Card>
         <CardHeader><CardTitle>Fraud hotspots (sample data)</CardTitle></CardHeader>
-        <CardContent><MapView txns={TXNS} /></CardContent>
+        <CardContent><LazyMap txns={TXNS} /></CardContent>
       </Card>
     </div>
   );

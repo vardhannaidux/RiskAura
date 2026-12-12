@@ -18,3 +18,5 @@
 }
 
 body { @apply bg-background text-foreground antialiased; font-family: system-ui, sans-serif; }
+
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }

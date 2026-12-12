@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AttackLauncher } from "@/components/AttackLauncher";
 import { AttackTracker } from "@/components/AttackTracker";
-import { MapView } from "@/components/MapView";
+import { LazyMap } from "@/components/LazyMap";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { AttackResult } from "@/lib/attacks";
 import { useLiveFeed } from "@/lib/live";
@@ -41,7 +41,7 @@ export default function Attacks() {
       )}
       <Card>
         <CardHeader><CardTitle>Fraud hotspots (sample data)</CardTitle></CardHeader>
-        <CardContent><MapView txns={TXNS} /></CardContent>
+        <CardContent><LazyMap txns={TXNS} /></CardContent>
       </Card>
     </div>
   );

@@ -18,7 +18,7 @@ export function StatTile({ label, value, hint, icon: Icon, series, tone = "prima
         <span>{label}</span>
         <Icon className="h-4 w-4" style={{ color }} aria-hidden />
       </div>
-      <div className="mt-2 text-3xl font-semibold tabular-nums">{value}</div>
+      <div className="mt-2 text-2xl font-semibold tabular-nums md:text-3xl">{value}</div>
       {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
       {series && series.some((v) => v > 0) && (
         <div className="pointer-events-none mt-2 h-10" aria-hidden>

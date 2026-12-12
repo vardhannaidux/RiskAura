@@ -2,7 +2,6 @@ import cytoscape, { type Core } from "cytoscape";
 import { useEffect, useRef } from "react";
 import { COMMUNITY_COLORS, toElements } from "@/lib/graph";
 import type { Investigation } from "@/lib/investigation";
-import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 
 /** Account neighbourhood as a Cytoscape graph: nodes coloured by community, money vs shared-device edges. */
 export function RingGraph({ inv }: { inv: Investigation }) {
@@ -10,7 +9,6 @@ export function RingGraph({ inv }: { inv: Investigation }) {
 
   useEffect(() => {
     if (!container.current) return;
-    const reduced = prefersReducedMotion();
     const cy: Core = cytoscape({
       container: container.current,
       elements: toElements(inv) as cytoscape.ElementDefinition[],
@@ -25,9 +23,9 @@ export function RingGraph({ inv }: { inv: Investigation }) {
       maxZoom: 1.6,   // fitting a tiny graph would otherwise blow a single node up to fill the panel
       minZoom: 0.2,
     });
-    // Run the layout separately so it can be stopped: destroying the graph mid-animation crashed Cytoscape.
-    const layout = cy.layout({ name: "cose", animate: !reduced, animationDuration: MOTION_MS, fit: true,
-                               padding: 24 } as cytoscape.LayoutOptions);
+    // No layout animation: Cytoscape's animation frames keep firing after destroy() and crash when the
+    // user leaves the page mid-layout. The panel fades in with CSS instead (skipped under reduced motion).
+    const layout = cy.layout({ name: "cose", animate: false, fit: true, padding: 24 } as cytoscape.LayoutOptions);
     layout.run();
     return () => {
       layout.stop();
@@ -50,7 +48,7 @@ export function RingGraph({ inv }: { inv: Investigation }) {
         ref={container}
         role="img"
         aria-label={`Linked-account graph for ${inv.account_id}: ${inv.linked_accounts.nodes.length} accounts, ${communities} communities`}
-        className="h-80 w-full rounded-lg border border-border bg-card"
+        className="h-80 w-full animate-[fadein_200ms_ease-out] rounded-lg border border-border bg-card motion-reduce:animate-none"
       />
       <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground" aria-label="Community legend">
         {Array.from({ length: communities }, (_, i) => (

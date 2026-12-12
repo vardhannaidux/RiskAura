@@ -17,11 +17,11 @@ export function AccountMenu() {
       <div className="flex items-center gap-3 text-sm">
         <span className="flex items-center gap-2" aria-label="Signed in user">
           <UserRound className="h-4 w-4 text-muted-foreground" aria-hidden />
-          <span className="font-medium">{session.username}</span>
+          <span className="hidden font-medium sm:inline">{session.username}</span>
           <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs capitalize text-primary">{session.role}</span>
         </span>
         <Button variant="ghost" size="sm" onClick={() => setToken(null)} aria-label="Sign out">
-          <LogOut className="mr-1 h-4 w-4" aria-hidden /> Sign out
+          <LogOut className="h-4 w-4 sm:mr-1" aria-hidden /><span className="hidden sm:inline">Sign out</span>
         </Button>
       </div>
     );
