@@ -11,10 +11,11 @@ from typing import Any
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Query
 
-from services.common.auth import InMemoryUserStore, Principal, UserStore, login, require_role
+from services.common.auth import Principal, UserStore, login, require_role
 from services.common.events import TOPIC_RAW, EventProducer, KafkaEventProducer
 from services.common.models import Transaction
 from services.common.settings import get_settings
+from services.common.users import default_user_store
 
 from .config import SimConfig
 from .engine import Simulator
@@ -63,7 +64,7 @@ def create_app(producer: EventProducer | None = None, simulator: Simulator | Non
     @app.post("/v1/auth/login")
     def do_login(body: dict[str, str]) -> dict:
         if state["users"] is None:
-            state["users"] = InMemoryUserStore()
+            state["users"] = default_user_store()
         return {"access_token": login(state["users"], body.get("username", ""), body.get("password", "")),
                 "token_type": "bearer"}
 

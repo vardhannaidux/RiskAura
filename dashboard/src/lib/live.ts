@@ -1,0 +1,118 @@
+import { useEffect, useMemo, useState } from "react";
+import { getToken } from "@/lib/api";
+import type { AlertEvent, DecisionEvent } from "@/lib/types";
+
+export const WS_URL = (import.meta.env.VITE_WS_URL as string | undefined) ?? "ws://localhost:8005/ws";
+export const TOPICS = ["txn.decision", "alerts"] as const;
+export type Topic = (typeof TOPICS)[number];
+export type LiveStatus = "no-token" | "connecting" | "open" | "closed";
+
+export type LiveMessage =
+  | { topic: "txn.decision"; data: DecisionEvent }
+  | { topic: "alerts"; data: AlertEvent };
+
+/** Parse one realtime-service frame ({"topic": ..., "data": ...}); null for anything malformed. */
+export function parseMessage(raw: string): LiveMessage | null {
+  try {
+    const m = JSON.parse(raw);
+    if (!m || typeof m !== "object" || typeof m.data !== "object" || m.data === null) return null;
+    if (m.topic === "txn.decision" && typeof m.data.txn_id === "string") return m as LiveMessage;
+    if (m.topic === "alerts" && typeof m.data.alert_id === "string") return m as LiveMessage;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function feedUrl(token: string, topics: readonly string[] = TOPICS, base = WS_URL): string {
+  return `${base}?token=${encodeURIComponent(token)}&topics=${topics.map(encodeURIComponent).join(",")}`;
+}
+
+/** Exponential backoff 1s, 2s, 4s ... capped at 30s. */
+export function backoffMs(attempt: number): number {
+  return Math.min(30_000, 1000 * 2 ** Math.max(0, attempt));
+}
+
+/** Newest first, de-duplicated by key, capped at max. */
+export function pushCapped<T>(list: T[], item: T, key: (t: T) => string, max: number): T[] {
+  const k = key(item);
+  return [item, ...list.filter((x) => key(x) !== k)].slice(0, max);
+}
+
+export interface LiveFeed {
+  status: LiveStatus;
+  decisions: DecisionEvent[];
+  alerts: AlertEvent[];
+}
+
+/** Subscribe to the realtime service; reconnects with backoff while mounted. */
+export function useLiveFeed(max = 200, token: string | null = getToken()): LiveFeed {
+  const [status, setStatus] = useState<LiveStatus>(token ? "connecting" : "no-token");
+  const [decisions, setDecisions] = useState<DecisionEvent[]>([]);
+  const [alerts, setAlerts] = useState<AlertEvent[]>([]);
+
+  useEffect(() => {
+    if (!token) {
+      setStatus("no-token");
+      return;
+    }
+    let ws: WebSocket | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let stopped = false;
+
+    const connect = () => {
+      setStatus("connecting");
+      ws = new WebSocket(feedUrl(token));
+      ws.onopen = () => {
+        attempt = 0;
+        setStatus("open");
+      };
+      ws.onmessage = (ev) => {
+        const m = parseMessage(String(ev.data));
+        if (!m) return;
+        if (m.topic === "txn.decision") setDecisions((l) => pushCapped(l, m.data, (d) => d.txn_id, max));
+        else setAlerts((l) => pushCapped(l, m.data, (a) => a.alert_id, max));
+      };
+      ws.onclose = () => {
+        setStatus("closed");
+        if (!stopped) timer = setTimeout(connect, backoffMs(attempt++));
+      };
+    };
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      ws?.close();
+    };
+  }, [token, max]);
+
+  return { status, decisions, alerts };
+}
+
+export interface Kpis {
+  perMinute: number;
+  declined: number;
+  inReview: number;
+  p99LatencyMs: number | null;
+}
+
+/** Control-room numbers over the decisions received so far (perMinute over the last 60 s). */
+export function kpis(decisions: DecisionEvent[], now = Date.now()): Kpis {
+  const lat = decisions.map((d) => d.latency_ms).filter(Number.isFinite).sort((a, b) => a - b);
+  return {
+    perMinute: decisions.filter((d) => now - d.decided_at <= 60_000).length,
+    declined: decisions.filter((d) => d.decision === "DECLINE").length,
+    inReview: decisions.filter((d) => d.decision === "REVIEW").length,
+    p99LatencyMs: lat.length ? lat[Math.min(lat.length - 1, Math.ceil(0.99 * lat.length) - 1)] : null,
+  };
+}
+
+export function useKpis(decisions: DecisionEvent[]): Kpis {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, []);
+  return useMemo(() => kpis(decisions, now), [decisions, now]);
+}

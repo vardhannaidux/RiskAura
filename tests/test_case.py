@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -46,7 +48,8 @@ def test_only_review_decisions_open_cases_and_idempotent(env):
     c.post("/v1/cases", json=decision(2, 0.4), headers=hdr("adm"))
     c.post("/v1/cases", json=decision(2, 0.4), headers=hdr("adm"))
     assert len(c.get("/v1/cases", headers=hdr("vic")).json()) == 1
-    assert len([a for a in repo.audit_entries(10) if a["action"] == "CASE_OPENED"]) == 1
+    entries = asyncio.run(repo.audit_entries(10))
+    assert len([a for a in entries if a["action"] == "CASE_OPENED"]) == 1
 
 
 def test_label_produces_event_updates_status_and_audits(env):

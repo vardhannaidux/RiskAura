@@ -21,6 +21,7 @@ services = [
     "pydantic>=2.6",
     "pydantic-settings>=2.2",
     "sqlalchemy[asyncio]>=2.0",
+    "psycopg[binary]>=3.1",
     "asyncpg>=0.29",
     "alembic>=1.13",
     "redis>=5.0",

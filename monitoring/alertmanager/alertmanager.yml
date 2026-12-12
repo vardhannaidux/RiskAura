@@ -1,11 +1,17 @@
 route:
   receiver: dashboard
-  group_by: ["alertname"]
+  group_by: ["alertname", "component"]
   group_wait: 10s
+  group_interval: 1m
   repeat_interval: 1h
 
+# Pages and tickets both go to the dashboard (realtime service -> `alerts` WebSocket topic).
+# Set ALERT_WEBHOOK_TOKEN on the realtime service and the same value in credentials below
+# when the stack is reachable from outside the Compose network.
 receivers:
   - name: dashboard
     webhook_configs:
       - url: http://realtime:8000/internal/alertmanager
         send_resolved: true
+        # http_config:
+        #   authorization: { type: Bearer, credentials: <ALERT_WEBHOOK_TOKEN> }

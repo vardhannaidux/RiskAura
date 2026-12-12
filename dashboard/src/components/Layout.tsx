@@ -7,6 +7,7 @@ export const NAV = [
   { to: "/cases", label: "Cases" },
   { to: "/graph", label: "Mule rings" },
   { to: "/models", label: "Models" },
+  { to: "/attacks", label: "Attack launcher" },
 ] as const;
 
 export default function Layout() {

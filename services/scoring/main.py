@@ -1,0 +1,221 @@
+"""Scoring service.
+
+Two entry points, one engine:
+  * ``POST /v1/score``  sync path: the gateway posts a transaction and waits for the decision.
+  * Kafka consumer ``txn.features`` -> ``txn.decision``: async path. Messages are JSON
+    ``{"txn": {...}, "features": {...}}`` (features computed by the feature service, T24).
+
+Model layers are optional. ``load_layers`` skips any artifact that is missing or unreadable.
+Bad messages go to ``txn.dlq``; the consumer never stops because of one record.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Protocol
+
+from fastapi import FastAPI, HTTPException, Request
+from pydantic import ValidationError
+
+from services.common import metrics as M
+from services.common.events import TOPIC_DECISION, TOPIC_DLQ, TOPIC_FEATURES, EventProducer
+from services.common.logging import log_event, setup_logging
+from services.common.models import Transaction
+from services.common.settings import get_settings
+from services.scoring.combiner import Combiner
+from services.scoring.engine import Layers, ScoringEngine
+from services.scoring.rules import Rule, RulesEngine
+
+SERVICE = "scoring"
+log = setup_logging(SERVICE)
+CONSUMER_GROUP = "scoring"
+
+
+def load_layers(model_dir: str | Path | None) -> Layers:
+    """Load every optional artifact from ``model_dir``. Missing or broken layers are skipped."""
+    layers = Layers()
+    if model_dir is None:
+        log.warning("no model dir configured; running without model layers")
+        return layers
+    d = Path(model_dir)
+
+    rules_file = d / "rules.json"
+    if rules_file.exists():
+        try:
+            rows = json.loads(rules_file.read_text())
+            layers.rules = RulesEngine(Rule.from_row(r) for r in rows)
+        except Exception:
+            log.exception("rules.json rejected; rules layer disabled")
+
+    try:
+        import joblib
+    except ImportError:
+        log.warning("joblib not installed; model layers disabled")
+        return layers
+
+    versions: list[str] = []
+    for attr, fname in (("gbm", "gbm.joblib"), ("anomaly", "anomaly.joblib"), ("challenger", "challenger.joblib")):
+        path = d / fname
+        if not path.exists():
+            continue
+        try:
+            obj = joblib.load(path)
+        except Exception:
+            log.exception("%s could not be loaded; layer skipped", fname)
+            continue
+        feats = list(getattr(obj, "features", []) or [])
+        if attr == "gbm":
+            layers.gbm, layers.gbm_features = obj, feats
+            from ml.explain import reason_codes
+            layers.reasons = lambda model, X: reason_codes(model, X)
+        elif attr == "challenger":
+            layers.challenger, layers.challenger_features = obj, feats
+        else:
+            layers.anomaly, layers.anomaly_features = obj, feats
+        versions.append(f"{attr}:{path.stat().st_mtime_ns}")
+    if versions:
+        layers.model_version = ";".join(versions)
+    return layers
+
+
+class MessageSource(Protocol):
+    def poll(self, timeout: float) -> bytes | None: ...
+    def commit(self) -> None: ...
+    def close(self) -> None: ...
+
+
+def handle_message(raw: bytes | str | dict[str, Any], engine: ScoringEngine, producer: EventProducer) -> dict[str, Any] | None:
+    """Score one ``txn.features`` record. Returns the decision, or None if it was sent to the DLQ."""
+    try:
+        body = raw if isinstance(raw, dict) else json.loads(raw)
+        txn = Transaction.model_validate(body["txn"]).scoring_view()
+        feats = {k: float(v) for k, v in (body.get("features") or {}).items()}
+    except (ValueError, KeyError, TypeError, ValidationError) as e:
+        M.DLQ.labels(SERVICE, "BAD_RECORD").inc()
+        producer.produce(TOPIC_DLQ, None, {"reason": "BAD_RECORD", "error": str(e)[:500], "raw": str(raw)[:2000]})
+        return None
+    t0 = time.perf_counter()
+    try:
+        decision = engine.score(txn, feats)
+    except Exception as e:  # noqa: BLE001
+        M.DLQ.labels(SERVICE, "SCORING_ERROR").inc()
+        log_event(log, "scoring failed", txn_id=txn.get("txn_id"), error=type(e).__name__)
+        producer.produce(TOPIC_DLQ, None, {"reason": "SCORING_ERROR", "txn_id": txn.get("txn_id"), "error": str(e)[:500]})
+        return None
+    producer.produce(TOPIC_DECISION, decision["payer_id"], decision)
+    M.DECISIONS.labels(decision["decision"], str(decision["degraded"]).lower()).inc()
+    M.DECISION_LATENCY.observe(time.perf_counter() - t0)
+    return decision
+
+
+def run_consumer(source: MessageSource, engine: ScoringEngine, producer: EventProducer,
+                 stop: threading.Event, poll_timeout: float = 0.5) -> int:
+    """Consume until ``stop`` is set. Returns the number of records handled."""
+    handled = 0
+    try:
+        while not stop.is_set():
+            raw = source.poll(poll_timeout)
+            if raw is None:
+                continue
+            handle_message(raw, engine, producer)
+            source.commit()
+            handled += 1
+    finally:
+        producer.flush()
+        source.close()
+    return handled
+
+
+class KafkaSource:
+    """confluent-kafka consumer on ``txn.features`` with manual commits (at-least-once)."""
+
+    def __init__(self, bootstrap: str, group: str = CONSUMER_GROUP):
+        from confluent_kafka import Consumer
+
+        self._c = Consumer({"bootstrap.servers": bootstrap, "group.id": group,
+                            "enable.auto.commit": False, "auto.offset.reset": "earliest"})
+        self._c.subscribe([TOPIC_FEATURES])
+
+    def poll(self, timeout: float) -> bytes | None:
+        msg = self._c.poll(timeout)
+        if msg is None or msg.error():
+            return None
+        return msg.value()
+
+    def commit(self) -> None:
+        self._c.commit(asynchronous=False)
+
+    def close(self) -> None:
+        self._c.close()
+
+
+def build_engine(model_dir: str | None, combiner: Combiner | None = None) -> ScoringEngine:
+    return ScoringEngine(load_layers(model_dir), combiner)
+
+
+def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventProducer | None = None,
+               consumer_enabled: bool = False) -> FastAPI:
+    state: dict[str, Any] = {}
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        s = get_settings()
+        if producer is None:
+            from services.common.events import KafkaEventProducer
+            state["producer"] = KafkaEventProducer(s.kafka_bootstrap, "scoring")
+        else:
+            state["producer"] = producer
+        state["engine"] = engine or build_engine(s.model_dir)
+        state["redis"] = redis
+        stop = threading.Event()
+        worker = None
+        if consumer_enabled:
+            source = KafkaSource(s.kafka_bootstrap)
+            worker = threading.Thread(target=run_consumer, daemon=True,
+                                      args=(source, state["engine"], state["producer"], stop))
+            worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            if worker is not None:
+                worker.join(timeout=5)
+
+    app = FastAPI(title="RiskAura scoring", lifespan=lifespan)
+
+    @app.get("/healthz")
+    def healthz() -> dict:
+        eng = state.get("engine")
+        return {"status": "ok", "layers": eng.available_layers if eng else []}
+
+    @app.post("/v1/score")
+    async def score(request: Request) -> dict:
+        t0 = time.perf_counter()
+        try:
+            txn = Transaction.model_validate(await request.json()).scoring_view()
+        except (ValidationError, ValueError) as e:
+            raise HTTPException(422, str(e)[:500]) from e
+        feats = _online_features(state.get("redis"), txn)
+        decision = state["engine"].score(txn, feats)
+        M.INGESTED.labels(SERVICE, "sync").inc()
+        M.DECISIONS.labels(decision["decision"], str(decision["degraded"]).lower()).inc()
+        M.DECISION_LATENCY.observe(time.perf_counter() - t0)
+        return decision
+
+    M.mount_metrics(app)
+    return app
+
+
+def _online_features(redis, txn: dict[str, Any]) -> dict[str, float]:
+    """Read-only feature lookup for the sync path. Without Redis the rules see no features."""
+    if redis is None:
+        return {}
+    from services.feature.features import OnlineFeatureStore
+    return OnlineFeatureStore(redis).compute(txn)
+
+
+app = create_app(consumer_enabled=os.environ.get("SCORING_CONSUMER", "0") == "1")

@@ -8,11 +8,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from fastapi import FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect, status
 
 from services.common import metrics as M
 from services.common.auth import ROLE_RANK, decode_token
@@ -24,6 +26,27 @@ SERVICE = "realtime"
 log = setup_logging(SERVICE)
 TOPICS = (TOPIC_DECISION, TOPIC_ALERTS)
 QUEUE_SIZE = 500
+SEVERITY = {"page": "HIGH", "ticket": "MEDIUM"}
+
+
+def alerts_from_alertmanager(payload: dict[str, Any], now_ms: int | None = None) -> list[dict[str, Any]]:
+    """Turn an Alertmanager webhook payload into `alerts`-topic messages (schemas/avro/alert.avsc)."""
+    now_ms = now_ms or int(time.time() * 1000)
+    out = []
+    for a in payload.get("alerts", []):
+        labels, ann = a.get("labels", {}), a.get("annotations", {})
+        name = labels.get("alertname", "unknown")
+        resolved = a.get("status") == "resolved"
+        out.append({
+            "alert_id": f"am-{a.get('fingerprint') or name}-{'resolved' if resolved else 'firing'}",
+            "created_at": now_ms,
+            "kind": "DRIFT" if name == "FeatureDriftPSI" else "SYSTEM",
+            "severity": "LOW" if resolved else SEVERITY.get(labels.get("severity", ""), "MEDIUM"),
+            "subject_ids": [labels["component"]] if labels.get("component") else [],
+            "summary": ("Resolved: " if resolved else "") + ann.get("summary", name),
+            "reason_codes": [name],
+        })
+    return out
 
 # A source yields (topic, message dict). In production: a Kafka consumer; in tests: a fake.
 Source = Callable[[], AsyncIterator[tuple[str, dict[str, Any]]]]
@@ -92,9 +115,7 @@ def create_app(source: Source | None = None, hub: Hub | None = None) -> FastAPI:
 
     async def pump(src: Source) -> None:
         async for topic, msg in src():
-            hub.publish(topic, msg)
-            if topic == TOPIC_DECISION:
-                M.DECISIONS.labels(msg.get("decision", "n/a"), str(msg.get("degraded", False))).inc()
+            hub.publish(topic, msg)   # decisions are counted by the scoring service, not here
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -112,6 +133,17 @@ def create_app(source: Source | None = None, hub: Hub | None = None) -> FastAPI:
     @app.get("/healthz")
     async def healthz() -> dict:
         return {"status": "ok", "service": SERVICE, "clients": len(hub.subs)}
+
+    @app.post("/internal/alertmanager")
+    async def alertmanager_webhook(payload: dict[str, Any], authorization: str | None = Header(None)) -> dict:
+        """Alertmanager webhook -> dashboard alerts. Needs `Bearer $ALERT_WEBHOOK_TOKEN` when that is set."""
+        token = os.environ.get("ALERT_WEBHOOK_TOKEN")
+        if token and authorization != f"Bearer {token}":
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad webhook token")
+        alerts = alerts_from_alertmanager(payload)
+        for a in alerts:
+            hub.publish(TOPIC_ALERTS, a)
+        return {"published": len(alerts)}
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket, token: str = Query(""), topics: str = Query(",".join(TOPICS))) -> None:

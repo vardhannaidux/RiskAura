@@ -46,3 +46,7 @@ test-results/
 Thumbs.db
 .idea/
 .vscode/
+
+# CatBoost training scratch
+catboost_info/
+reports/eval/run.log

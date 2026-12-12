@@ -83,13 +83,17 @@ def build_features(txns: pd.DataFrame, accounts: pd.DataFrame | None = None) -> 
     f["hour"] = hour
     f["is_night"] = (hour < 5).astype(float)
 
+    # Per-payer features go into plain numpy arrays (writing through f.loc per payer is O(payers x rows)).
+    n = len(df)
+    col: dict[str, np.ndarray] = {}
     for w in WINDOWS:
-        f[f"payer_cnt_{w}"] = 0.0
-        f[f"payer_amt_{w}"] = 0.0
-    for c in ("amount_vs_ewma", "hour_dev", "profile_n", "is_new_device", "new_device_large_amount",
-              "distance_km", "travel_speed_kmh", "secs_since_last"):
-        f[c] = 0.0
-    f["secs_since_last"] = -1.0
+        col[f"payer_cnt_{w}"] = np.zeros(n)
+        col[f"payer_amt_{w}"] = np.zeros(n)
+    for c in ("amount_vs_ewma", "hour_dev", "profile_n", "distance_km", "travel_speed_kmh"):
+        col[c] = np.zeros(n)
+    col["secs_since_last"] = np.full(n, -1.0)
+    ewma_amt = np.zeros(n)
+    lat_all, lon_all = df["lat"].to_numpy(dtype=float), df["lon"].to_numpy(dtype=float)
 
     for _, idx in df.groupby("payer_id", sort=False).indices.items():
         idx = np.sort(idx)
@@ -100,37 +104,42 @@ def build_features(txns: pd.DataFrame, accounts: pd.DataFrame | None = None) -> 
         for w, span in WINDOWS.items():
             start = np.searchsorted(t, t - span, side="right")
             start = np.minimum(start, pos)
-            f.loc[idx, f"payer_cnt_{w}"] = (pos - start).astype(float)
-            f.loc[idx, f"payer_amt_{w}"] = csum[pos] - csum[start]
+            col[f"payer_cnt_{w}"][idx] = pos - start
+            col[f"payer_amt_{w}"][idx] = csum[pos] - csum[start]
         ea, eh = _ewma(a, h)
+        ewma_amt[idx] = ea
         has = pos > 0
-        f.loc[idx, "amount_vs_ewma"] = np.where(has, a / np.maximum(ea, 1.0), 1.0)
+        col["amount_vs_ewma"][idx] = np.where(has, a / np.maximum(ea, 1.0), 1.0)
         dh = np.abs(h - eh)
-        f.loc[idx, "hour_dev"] = np.where(has, np.minimum(dh, 24 - dh), 0.0)
-        f.loc[idx, "profile_n"] = pos.astype(float)
-        dev = df["device_id"].to_numpy()[idx]
-        first_dev = ~pd.Series(dev).duplicated().to_numpy()
-        new_dev = first_dev & has
-        f.loc[idx, "is_new_device"] = new_dev.astype(float)
-        f.loc[idx, "new_device_large_amount"] = (new_dev & (a > 3 * np.maximum(ea, 1.0))).astype(float)
-        lat, lon = df["lat"].to_numpy(dtype=float)[idx], df["lon"].to_numpy(dtype=float)[idx]
+        col["hour_dev"][idx] = np.where(has, np.minimum(dh, 24 - dh), 0.0)
+        col["profile_n"][idx] = pos
         if k > 1:
+            lat, lon = lat_all[idx], lon_all[idx]
             dist = _haversine(lat[:-1], lon[:-1], lat[1:], lon[1:])
             dt = np.maximum((t[1:] - t[:-1]) / 1000.0, 0.0)
-            f.loc[idx[1:], "distance_km"] = dist
-            f.loc[idx[1:], "travel_speed_kmh"] = dist / (np.maximum(dt, MIN_DT_S) / 3600.0)
-            f.loc[idx[1:], "secs_since_last"] = dt
+            col["distance_km"][idx[1:]] = dist
+            col["travel_speed_kmh"][idx[1:]] = dist / (np.maximum(dt, MIN_DT_S) / 3600.0)
+            col["secs_since_last"][idx[1:]] = dt
+
+    # new device = first time this payer uses this device, except on the payer's very first txn
+    first_pair = ~df.duplicated(["payer_id", "device_id"]).to_numpy()
+    new_dev = first_pair & (col["profile_n"] > 0)
+    col["is_new_device"] = new_dev.astype(float)
+    col["new_device_large_amount"] = (new_dev & (amount > 3 * np.maximum(ewma_amt, 1.0))).astype(float)
+    for c, v in col.items():
+        f[c] = v
 
     # device sharing: distinct payers on the device including the current one
     pair_first = ~df.duplicated(["device_id", "payer_id"])
     f["device_accounts"] = pair_first.astype(float).groupby(df["device_id"]).cumsum()
     # payee features
     f["is_first_time_payee"] = (~df.duplicated(["payer_id", "payee_id"])).astype(float)
-    f["payee_fanin_24h"] = 0.0
+    fanin = np.zeros(n)
     payers = df["payer_id"].to_numpy()
     for _, idx in df.groupby("payee_id", sort=False).indices.items():
         idx = np.sort(idx)
-        f.loc[idx, "payee_fanin_24h"] = _fanin(payers[idx], ts[idx])
+        fanin[idx] = _fanin(payers[idx], ts[idx])
+    f["payee_fanin_24h"] = fanin
 
     created: dict[str, int] = {}
     if accounts is not None:
