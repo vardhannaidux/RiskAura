@@ -73,4 +73,15 @@ UPI-PIN testing · account takeover · SIM-swap takeover · impossible travel ·
 
 ## Measured results
 
-To be filled in from Locust and the evaluation report. No number goes here until it is measured.
+From `python -m ml.evaluate` (50,000 simulated users, 8 weeks, 4.2M transactions, 0.23% fraud; test = week 8).
+Full tables and caveats: [docs/evaluation.md](docs/evaluation.md). Latency/throughput (Locust) not measured yet.
+
+| Policy (test week) | Cost (₹) | Fraud caught | Review rate | False declines |
+|---|---|---|---|---|
+| Approve everything | 3.68 crore | 0% | 0% | 0% |
+| Rules only | 1.21 crore | 27.8% | 1.5% | 0% |
+| Combined engine | 4.95 lakh | 96.5% | 1.0% | 0% |
+
+- Unseen fraud: with `synthetic_identity` held out of GBM training, the GBM still flags 88.9% at a 1% review rate.
+- Mule accounts: graph heuristic precision@100 = 52% against a 1.4% base rate.
+- These are simulator numbers: the simulated fraud is easier to separate than real fraud (see caveats).

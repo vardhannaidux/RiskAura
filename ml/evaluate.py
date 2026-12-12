@@ -257,6 +257,14 @@ def to_markdown(r: dict[str, Any]) -> str:
         "(its weight is renormalised out, as the combiner does when a layer is missing)."),
         "- The blocklist rule (R001) is not exercised: a fresh simulation has no blocklist.",
         "- Fraud patterns come from the simulator's 12 scenarios; real fraud will differ.",
+        ("- XGBoost and CatBoost score PR-AUC near 0.99 on this data: the simulated fraud is easy to separate "
+         "with the current features (for example PIN attempts and SIM-swap flags). Treat this as a check that the "
+         "pipeline works, not as an estimate of real-world performance."),
+        ("- LightGBM lags far behind the other two GBMs with the same features; the likely cause is the very "
+         "large class weight (about 430:1). The combined engine currently uses LightGBM, so it scores below "
+         "XGBoost alone. Next step: choose the GBM by validation PR-AUC and re-run."),
+        ("- GraphSAGE precision@100 of 100% reflects how distinct simulated mules are; the graph heuristic "
+         "(52%) is the more conservative number."),
     ]
     return "\n".join(lines) + "\n"
 

@@ -1,0 +1,195 @@
+{
+  "config": {
+    "n_users": 50000,
+    "days": 56,
+    "seed": 42
+  },
+  "data": {
+    "txns": 4215699,
+    "fraud": 9763,
+    "fraud_rate": 0.002315867427916462,
+    "accounts": 55324,
+    "mules": 1000,
+    "by_scenario": {
+      "mule_ring_layering": 1865,
+      "velocity_burst": 1787,
+      "collect_request_scam": 1404,
+      "cash_out_fan_out": 1313,
+      "upi_pin_testing": 864,
+      "synthetic_identity": 592,
+      "account_takeover": 466,
+      "fake_qr_merchant": 439,
+      "refund_abuse": 358,
+      "impossible_travel": 347,
+      "dormant_account_revival": 178,
+      "sim_swap_takeover": 150
+    }
+  },
+  "split": {
+    "train": 3179019,
+    "valid": 500740,
+    "test": 535940,
+    "test_fraud": 1397
+  },
+  "layers": {
+    "rules": {
+      "pr_auc": 0.021165042302618644,
+      "recall_at_0.5pct": 0.0164638511095204,
+      "recall_at_1pct": 0.025053686471009307,
+      "recall_at_2pct": 0.28919112383679313,
+      "fires_pct": 0.014968093443295891
+    },
+    "gbm_lightgbm": {
+      "pr_auc": 0.3549557622958762,
+      "recall_at_0.5pct": 0.7322834645669292,
+      "recall_at_1pct": 0.9634931997136722,
+      "recall_at_2pct": 0.964924838940587,
+      "train_seconds": 70.0
+    },
+    "gbm_xgboost": {
+      "pr_auc": 0.9921946692858885,
+      "recall_at_0.5pct": 1.0,
+      "recall_at_1pct": 1.0,
+      "recall_at_2pct": 1.0,
+      "train_seconds": 73.7
+    },
+    "gbm_catboost": {
+      "pr_auc": 0.9929159649959003,
+      "recall_at_0.5pct": 0.9964209019327129,
+      "recall_at_1pct": 0.9971367215461704,
+      "recall_at_2pct": 0.9971367215461704,
+      "train_seconds": 199.3
+    },
+    "isolation_forest": {
+      "pr_auc": 0.3599820711369007,
+      "recall_at_0.5pct": 0.4917680744452398,
+      "recall_at_1pct": 0.5855404438081604,
+      "recall_at_2pct": 0.651395848246242
+    },
+    "autoencoder": {
+      "pr_auc": 0.6882493475479705,
+      "recall_at_0.5pct": 0.7551896921975663,
+      "recall_at_1pct": 0.8167501789549033,
+      "recall_at_2pct": 0.8396564065855404
+    }
+  },
+  "combined": {
+    "pr_auc": 0.6720871984452554,
+    "recall_at_0.5pct": 0.901932712956335,
+    "recall_at_1pct": 0.964924838940587,
+    "recall_at_2pct": 0.9663564781675018,
+    "thresholds": {
+      "review": 0.27232821376420796,
+      "decline": 0.5623865100068096,
+      "cost": 377751.79
+    },
+    "test": {
+      "cost_inr": 495414.82,
+      "fraud_caught_pct": 0.964924838940587,
+      "fraud_amount_caught_pct": 0.9895212175161953,
+      "review_rate": 0.010213829906332798,
+      "decline_rate": 2.612232712617084e-05,
+      "false_decline_rate": 0.0
+    }
+  },
+  "baselines": {
+    "approve_all": {
+      "cost_inr": 36830120.35,
+      "fraud_caught_pct": 0.0,
+      "fraud_amount_caught_pct": 0.0,
+      "review_rate": 0.0,
+      "decline_rate": 0.0,
+      "false_decline_rate": 0.0
+    },
+    "rules_only": {
+      "cost_inr": 12140939.77,
+      "fraud_caught_pct": 0.278453829634932,
+      "fraud_amount_caught_pct": 0.6747015851117086,
+      "review_rate": 0.01494197111616972,
+      "decline_rate": 2.612232712617084e-05,
+      "false_decline_rate": 0.0
+    },
+    "gbm_only": {
+      "cost_inr": 515616.91,
+      "fraud_caught_pct": 0.9642090193271295,
+      "fraud_amount_caught_pct": 0.9890031065293545,
+      "review_rate": 0.010318319214837482,
+      "decline_rate": 0.0,
+      "false_decline_rate": 0.0
+    }
+  },
+  "by_scenario": {
+    "account_takeover": {
+      "n": 57,
+      "recall": 0.9649122807017544
+    },
+    "cash_out_fan_out": {
+      "n": 167,
+      "recall": 1.0
+    },
+    "collect_request_scam": {
+      "n": 219,
+      "recall": 0.9360730593607306
+    },
+    "dormant_account_revival": {
+      "n": 23,
+      "recall": 1.0
+    },
+    "impossible_travel": {
+      "n": 68,
+      "recall": 0.9411764705882353
+    },
+    "mule_ring_layering": {
+      "n": 329,
+      "recall": 0.9726443768996961
+    },
+    "refund_abuse": {
+      "n": 62,
+      "recall": 0.8548387096774194
+    },
+    "sim_swap_takeover": {
+      "n": 14,
+      "recall": 1.0
+    },
+    "synthetic_identity": {
+      "n": 52,
+      "recall": 0.9615384615384616
+    },
+    "upi_pin_testing": {
+      "n": 151,
+      "recall": 0.9801324503311258
+    },
+    "velocity_burst": {
+      "n": 255,
+      "recall": 0.9764705882352941
+    }
+  },
+  "unseen_fraud": {
+    "gbm": {
+      "synthetic_identity": 0.8888888888888888,
+      "dormant_account_revival": 0.9777777777777777
+    },
+    "isolation_forest": {
+      "synthetic_identity": 0.0,
+      "dormant_account_revival": 0.6666666666666666
+    },
+    "autoencoder": {
+      "synthetic_identity": 0.011111111111111112,
+      "dormant_account_revival": 1.0
+    }
+  },
+  "mules": {
+    "graph_heuristic": {
+      "precision_at_k": 0.52,
+      "base_rate": 0.014298415924225654,
+      "k": 100.0,
+      "n_seeds": 200.0
+    },
+    "graphsage": {
+      "precision_at_k": 1.0,
+      "base_rate": 0.016566974805147724,
+      "k": 100.0
+    }
+  },
+  "seconds": 1812.0
+}
