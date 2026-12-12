@@ -13,9 +13,11 @@ from typing import Any, Protocol
 
 import pandas as pd
 
+from services.common import metrics as M
 from services.common.models import Decision, DecisionType
 from services.scoring.combiner import Combiner
 from services.scoring.rules import RulesEngine
+from services.scoring.shadow import shadow_decision
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +44,8 @@ class Layers:
     anomaly_features: list[str] = field(default_factory=list)
     reasons: ReasonFn | None = None            # SHAP reason codes for the GBM layer
     model_version: str = "none"
+    challenger: Probabilistic | None = None    # shadow only: never enters the combiner
+    challenger_features: list[str] = field(default_factory=list)
 
 
 class ScoringEngine:
@@ -103,6 +107,7 @@ class ScoringEngine:
 
         if not layer_scores:
             degraded = True
+        challenger_score = self._shadow(txn, feats, decision)
         return Decision(
             txn_id=str(txn.get("txn_id", "")),
             payer_id=str(txn.get("payer_id", "")),
@@ -114,8 +119,25 @@ class ScoringEngine:
             rules_fired=rules_fired,
             model_version=self.layers.model_version,
             degraded=degraded,
+            challenger_score=challenger_score,
             latency_ms=(time.perf_counter() - t0) * 1000,
         ).model_dump(mode="json")
+
+    def _shadow(self, txn: dict[str, Any], feats: dict[str, float], decision: DecisionType) -> float | None:
+        """Score with the challenger for logging and metrics. Its output is never used above."""
+        if self.layers.challenger is None:
+            return None
+        try:
+            X = self._frame(feats, self.layers.challenger_features)
+            score = min(1.0, max(0.0, float(self.layers.challenger.predict_proba(X)[0])))
+        except Exception:
+            log.exception("challenger failed; shadow score skipped")
+            M.SHADOW_ERRORS.labels("scoring").inc()
+            return None
+        agree = shadow_decision(score, self.combiner) == decision
+        M.SHADOW_AGREEMENT.labels(str(agree).lower()).inc()
+        M.SHADOW_SCORE.observe(score)
+        return round(score, 6)
 
     def _frame(self, feats: dict[str, float], columns: list[str]) -> pd.DataFrame:
         cols = columns or sorted(feats)

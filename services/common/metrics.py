@@ -17,6 +17,11 @@ DECISION_LATENCY = Histogram("riskaura_decision_latency_seconds", "End-to-end de
 FEATURE_LATENCY = Histogram("riskaura_feature_latency_seconds", "Feature computation latency",
                             buckets=LATENCY_BUCKETS)
 FEATURE_PSI = Gauge("riskaura_feature_psi", "Population stability index per feature", ["feature"])
+SHADOW_AGREEMENT = Counter("riskaura_shadow_agreement_total", "Champion vs challenger decision agreement",
+                           ["agree"])
+SHADOW_SCORE = Histogram("riskaura_shadow_score", "Challenger (shadow) risk score",
+                         buckets=(0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0))
+SHADOW_ERRORS = Counter("riskaura_shadow_errors_total", "Shadow model failures", ["service"])
 CONSUMER_LAG = Gauge("riskaura_consumer_lag", "Kafka consumer lag", ["service", "topic", "partition"])
 
 

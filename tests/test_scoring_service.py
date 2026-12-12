@@ -227,3 +227,77 @@ def test_p99_latency_with_fake_layers_is_low():
         samples.append(time.perf_counter() - t0)
     p99 = float(np.percentile(samples, 99))
     assert p99 < 0.05, f"p99 {p99 * 1000:.1f} ms"
+
+
+# ---------- T28: shadow deployment ----------
+from services.scoring.shadow import agreement_report, shadow_decision  # noqa: E402
+
+
+def shadow_engine(champ_p: float, chal_p: float | None, chal_raises: bool = False) -> ScoringEngine:
+    class _Chal:
+        features: ClassVar[list[str]] = ["amount"]
+
+        def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+            if chal_raises:
+                raise RuntimeError("challenger broken")
+            return np.full(len(X), chal_p)
+
+    layers = Layers(gbm=FakeGBM(champ_p), gbm_features=["amount"],
+                    challenger=_Chal() if chal_p is not None else None, challenger_features=["amount"])
+    return ScoringEngine(layers, Combiner())
+
+
+def test_shadow_score_is_logged_but_never_changes_decision():
+    # champion says APPROVE; challenger screams DECLINE: the decision must stay APPROVE
+    d = shadow_engine(champ_p=0.01, chal_p=0.99).score(good_txn(), {"amount": 250.0})
+    assert d["decision"] == DecisionType.APPROVE.value
+    assert d["challenger_score"] == pytest.approx(0.99)
+    assert "challenger" not in d["layer_scores"]
+    assert d["risk_score"] == pytest.approx(0.01)
+    assert d["degraded"] is False
+
+
+def test_failing_challenger_is_silent_and_not_degrading():
+    d = shadow_engine(champ_p=0.01, chal_p=None, chal_raises=True).score(good_txn(), {"amount": 250.0})
+    assert d["challenger_score"] is None
+    assert d["degraded"] is False
+
+
+def test_no_challenger_means_no_shadow_score():
+    d = engine(gbm_p=0.01).score(good_txn(), {"amount": 250.0})
+    assert d["challenger_score"] is None
+
+
+def test_shadow_decision_uses_production_thresholds():
+    c = Combiner()
+    assert shadow_decision(0.9, c) == DecisionType.DECLINE
+    assert shadow_decision(0.5, c) == DecisionType.REVIEW
+    assert shadow_decision(0.1, c) == DecisionType.APPROVE
+
+
+def test_agreement_report_counts_and_confusion():
+    recs = [
+        {"decision": "APPROVE", "challenger_score": 0.05},
+        {"decision": "APPROVE", "challenger_score": 0.5},   # disagree
+        {"decision": "REVIEW", "challenger_score": 0.5},
+        {"decision": "DECLINE", "challenger_score": 0.95},
+        {"decision": "DECLINE", "challenger_score": None},  # not shadow-scored
+    ]
+    rep = agreement_report(recs)
+    assert rep["total"] == 5 and rep["scored"] == 4 and rep["agree"] == 3
+    assert rep["agreement_rate"] == pytest.approx(0.75)
+    assert rep["confusion"]["APPROVE"] == {"APPROVE": 1, "REVIEW": 1}
+    assert rep["confusion"]["DECLINE"] == {"DECLINE": 1}
+
+
+def test_agreement_report_empty_has_no_rate():
+    rep = agreement_report([{"decision": "APPROVE", "challenger_score": None}])
+    assert rep["scored"] == 0 and rep["agreement_rate"] is None
+
+
+def test_load_layers_picks_up_challenger_artifact(tmp_path: Path):
+    joblib = pytest.importorskip("joblib")
+    joblib.dump(FakeGBM(0.3, ["amount", "hour"]), tmp_path / "challenger.joblib")
+    layers = load_layers(tmp_path)
+    assert layers.challenger is not None and layers.challenger_features == ["amount", "hour"]
+    assert layers.gbm is None

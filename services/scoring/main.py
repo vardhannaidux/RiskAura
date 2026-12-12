@@ -58,7 +58,7 @@ def load_layers(model_dir: str | Path | None) -> Layers:
         return layers
 
     versions: list[str] = []
-    for attr, fname in (("gbm", "gbm.joblib"), ("anomaly", "anomaly.joblib")):
+    for attr, fname in (("gbm", "gbm.joblib"), ("anomaly", "anomaly.joblib"), ("challenger", "challenger.joblib")):
         path = d / fname
         if not path.exists():
             continue
@@ -72,6 +72,8 @@ def load_layers(model_dir: str | Path | None) -> Layers:
             layers.gbm, layers.gbm_features = obj, feats
             from ml.explain import reason_codes
             layers.reasons = lambda model, X: reason_codes(model, X)
+        elif attr == "challenger":
+            layers.challenger, layers.challenger_features = obj, feats
         else:
             layers.anomaly, layers.anomaly_features = obj, feats
         versions.append(f"{attr}:{path.stat().st_mtime_ns}")
