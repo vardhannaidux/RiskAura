@@ -32,6 +32,9 @@ Single source of truth for where the build is. Any agent (Claude Code, Jules) mu
 ## 2026-12-12 — T42 public benchmarks (cloud)
 - `ml/benchmarks.py`: PaySim (`RISKAURA_PAYSIM_CSV`) and IEEE-CIS (`RISKAURA_IEEE_DIR`) loaders mapped onto the simulator column set (no device/geo in PaySim or IEEE: device = payer id / DeviceInfo, lat/lon 0), chronological 70/15/15 split, LightGBM, PR-AUC; `python -m ml.benchmarks paysim|ieee`. CSVs never committed (`reports/benchmarks/` ignored). Tests use tiny CSVs written in the test.
 
+## 2026-12-12 — T43 exactly-once decisions to PostgreSQL (cloud)
+- `services/scoring/ledger.py`: each batch writes `decisions` (txn_id PK, ON CONFLICT DO NOTHING) and the `processed_offsets` row in ONE transaction; replayed records below the stored offset are skipped; a failed batch is rolled back and replayed; decisions reach Kafka only after commit (outbox). Alembic `0002_exactly_once` adds `processed_offsets` (and `decisions` if missing). Opt-in in the scoring service with `SCORING_EXACTLY_ONCE=1`. Tests on SQLite (`tests/test_exactly_once.py`): crash mid-batch, full replay, decision-without-offset. Partitioning of `decisions` by day not done (optional in the task).
+
 ## 2026-12-12 — T34 integration smoke test (local)
 - `tests/integration/test_smoke.py` (marker `integration`, skipped unless `RISKAURA_INTEGRATION=1`) + `scripts/smoke.ps1`: 4/4 pass against Compose core+services.
 - Bugs it found and fixed:

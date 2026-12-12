@@ -163,6 +163,18 @@ def build_engine(model_dir: str | None, combiner: Combiner | None = None) -> Sco
     return ScoringEngine(load_layers(model_dir), combiner)
 
 
+def _run_exactly_once_worker(s: Any, engine: ScoringEngine, producer: EventProducer, stop: threading.Event) -> None:
+    import sqlalchemy as sa
+
+    from services.common.events import TOPIC_FEATURES
+    from services.common.users import sync_dsn
+    from services.scoring.ledger import DecisionLedger, KafkaOffsetSource, run_exactly_once
+
+    ledger = DecisionLedger(sa.create_engine(sync_dsn(s)), group=CONSUMER_GROUP)
+    source = KafkaOffsetSource(s.kafka_bootstrap, ledger, TOPIC_FEATURES)
+    run_exactly_once(source, ledger, lambda raw, outbox: handle_message(raw, engine, outbox), producer, stop)
+
+
 def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventProducer | None = None,
                consumer_enabled: bool = False) -> FastAPI:
     state: dict[str, Any] = {}
@@ -179,7 +191,12 @@ def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventP
         state["redis"] = redis
         stop = threading.Event()
         worker = None
-        if consumer_enabled:
+        if consumer_enabled and os.environ.get("SCORING_EXACTLY_ONCE", "0") == "1":
+            # decisions + offsets in one Postgres transaction (services/scoring/ledger.py)
+            worker = threading.Thread(target=_run_exactly_once_worker, daemon=True,
+                                      args=(s, state["engine"], state["producer"], stop))
+            worker.start()
+        elif consumer_enabled:
             source = KafkaSource(s.kafka_bootstrap)
             worker = threading.Thread(target=run_consumer, daemon=True,
                                       args=(source, state["engine"], state["producer"], stop))
