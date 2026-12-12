@@ -54,7 +54,7 @@ Status: `[ ]` open · `[~]` in progress (put branch name) · `[x]` merged
 - [x] **T12 — Graph features + Louvain** (`ml/graph.py`)
   networkx graph payer–payee–device from a time window: PageRank, in/out degree, flow-through ratio (out/in amount), shortest path to known mule, Louvain communities; evaluate mule precision@100 against `accounts.parquet` (`is_mule`).
 
-- [ ] **T13 — GraphSAGE mule classifier** (`ml/gnn.py`)
+- [~] night/tasks-1 (run started 05:04 UTC) **T13 — GraphSAGE mule classifier** (`ml/gnn.py`)
   PyTorch Geometric GraphSAGE on the account graph (node features from T12). Time-respecting train/test. Report precision@100.
 
 ## Phase 5+ (later)
