@@ -120,7 +120,7 @@ def test_redis_down_returns_503_and_nothing_is_produced(path):
 
 def test_kafka_queue_full_returns_503():
     class FullProducer(InMemoryProducer):
-        def produce(self, topic, key, value):
+        def produce(self, *args, **kwargs):
             raise BufferError("Local: Queue full")
 
     users = InMemoryUserStore()
