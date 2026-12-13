@@ -113,3 +113,19 @@ describe("resolveWsUrl", () => {
     expect(resolveWsUrl("ws://a:1/ws")).toBe("ws://a:1/ws");
   });
 });
+
+describe("runtime config", () => {
+  it("derives every service URL from one backend origin", async () => {
+    const { backendUrl, backendWsUrl } = await import("@/lib/config");
+    const cfg = { backend: "https://abc.trycloudflare.com/" };
+    expect(backendUrl("/api/gateway", cfg)).toBe("https://abc.trycloudflare.com/api/gateway");
+    expect(backendWsUrl(cfg)).toBe("wss://abc.trycloudflare.com/ws");
+    expect(backendUrl("/api/case", {})).toBeUndefined();
+  });
+
+  it("ignores a config whose backend is not a bare origin", async () => {
+    const { loadRuntimeConfig } = await import("@/lib/config");
+    const fake = (async () => new Response(JSON.stringify({ backend: "javascript:alert(1)" }))) as unknown as typeof fetch;
+    expect(await loadRuntimeConfig(fake)).toEqual({});
+  });
+});

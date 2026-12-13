@@ -2,8 +2,10 @@
 // Mirrors ml/model_health.py build_payload(). Falls back to a bundled sample when the API is unreachable.
 import { apiFetch } from "@/lib/api";
 import sample from "@/lib/model-health.sample.json";
+import { backendUrl } from "@/lib/config";
 
-export const MODEL_API_URL = (import.meta.env.VITE_MODEL_API_URL as string | undefined) ?? "http://localhost:8002";
+export const MODEL_API_URL =
+  backendUrl("/api/scoring") ?? (import.meta.env.VITE_MODEL_API_URL as string | undefined) ?? "http://localhost:8002";
 
 export interface PrCurve {
   precision: number[];

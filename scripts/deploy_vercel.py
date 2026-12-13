@@ -2,8 +2,10 @@
 
     python scripts/deploy_vercel.py --backend https://<user>-riskaura.hf.space
 
-Needs `npx vercel login` done by you beforehand. Builds locally with the backend URLs baked in, then
-deploys the static files (no build on Vercel, no secrets uploaded; the Mapbox token is a public pk token).
+Needs `npx vercel login` done by you beforehand. Builds locally (no backend address in the bundle), writes
+the backend origin to config.json and deploys the static files. Vercel skips files it already has, so a
+new backend address re-uploads only config.json. No secrets are uploaded (the Mapbox token is a public
+pk token).
 Afterwards run deploy_hf.py again with --cors <the printed Vercel URL> so the backend accepts it.
 """
 from __future__ import annotations
@@ -28,21 +30,22 @@ def main() -> None:
     base = a.backend.rstrip("/")
     if not base.startswith("https://"):
         raise SystemExit("--backend must be an https URL")
-    ws = "wss://" + base.removeprefix("https://") + "/ws"
-    env = {**os.environ,
-           "VITE_API_URL": f"{base}/api/gateway", "VITE_CASE_API_URL": f"{base}/api/case",
-           "VITE_MODEL_API_URL": f"{base}/api/scoring", "VITE_ATTACK_API_URL": f"{base}/api/attack",
-           "VITE_WS_URL": ws}
+    # no backend in the bundle: identical builds dedupe on Vercel; the address lives in config.json
+    env = {k: v for k, v in os.environ.items()
+           if k not in {"VITE_API_URL", "VITE_CASE_API_URL", "VITE_MODEL_API_URL", "VITE_ATTACK_API_URL",
+                        "VITE_WS_URL"}}
     npx = shutil.which("npx") or "npx"
     # Vercel names a new project after the deployed folder, so the folder carries the project name
     out = DASH / "dist-vercel" / a.project
     subprocess.run([npx, "vite", "build", "--outDir", str(out), "--emptyOutDir"], cwd=DASH, env=env,
                    check=True, shell=os.name == "nt")
+    (out / "config.json").write_text(json.dumps({"backend": base}), encoding="utf-8")
     # client-side routes (/cases, /attacks, ...) must all serve index.html
     (out / "vercel.json").write_text(json.dumps({
-        "rewrites": [{"source": "/((?!assets/).*)", "destination": "/index.html"}],
+        "rewrites": [{"source": "/((?!assets/|config\\.json).*)", "destination": "/index.html"}],
         "headers": [{"source": "/assets/(.*)", "headers": [
-            {"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]}],
+            {"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]},
+                    {"source": "/config.json", "headers": [{"key": "Cache-Control", "value": "no-store"}]}],
     }, indent=2), encoding="utf-8")
     r = subprocess.run([npx, "vercel", "deploy", str(out), "--prod", "--yes"],
                        cwd=DASH, capture_output=True, text=True, shell=os.name == "nt", check=False)

@@ -1,7 +1,9 @@
 import { apiFetch } from "@/lib/api";
 import type { CaseRow, CaseStatus } from "@/lib/types";
+import { backendUrl } from "@/lib/config";
 
-export const CASE_API_URL = (import.meta.env.VITE_CASE_API_URL as string | undefined) ?? "http://localhost:8003";
+export const CASE_API_URL =
+  backendUrl("/api/case") ?? (import.meta.env.VITE_CASE_API_URL as string | undefined) ?? "http://localhost:8003";
 
 export function listCases(status: CaseStatus | null = "OPEN", limit = 50): Promise<CaseRow[]> {
   const q = new URLSearchParams({ limit: String(limit) });

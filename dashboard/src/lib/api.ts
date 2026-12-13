@@ -1,9 +1,11 @@
 // Small fetch wrapper shared by every page: base URLs from env, JWT from localStorage.
 import { useSyncExternalStore } from "react";
+import { backendUrl } from "@/lib/config";
 
-export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
+export const API_URL =
+  backendUrl("/api/gateway") ?? (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000";
 export const ATTACK_API_URL =
-  (import.meta.env.VITE_ATTACK_API_URL as string | undefined) ?? "http://localhost:8006";
+  backendUrl("/api/attack") ?? (import.meta.env.VITE_ATTACK_API_URL as string | undefined) ?? "http://localhost:8006";
 
 const TOKEN_KEY = "riskaura.token";
 

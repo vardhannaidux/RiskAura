@@ -1,0 +1,20 @@
+# Overlay for the public demo (scripts/go_public.py): strong secrets from .deploy/public.env and one
+# proxy port (7860) for the Cloudflare tunnel. Use with: -f docker-compose.yml -f docker-compose.public.yml
+x-public-env: &public_env
+  env_file: [.env, .deploy/public.env]
+
+services:
+  gateway: *public_env
+  scoring: *public_env
+  case: *public_env
+  realtime: *public_env
+  attack: *public_env
+  feature: *public_env
+
+  proxy:
+    image: nginx:1.27-alpine
+    profiles: ["services", "all"]
+    restart: unless-stopped
+    depends_on: [gateway, scoring, case, realtime, attack]
+    volumes: ["./deploy/public/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    ports: ["127.0.0.1:7860:7860"]   # only the tunnel (on this machine) reaches it
