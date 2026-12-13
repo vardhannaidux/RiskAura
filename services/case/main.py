@@ -17,6 +17,7 @@ from typing import Any, Literal, Protocol
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
+from services.case.geo_graph import geo_feature_collection, impossible_travel, mule_rings
 from services.case.investigation import (
     InMemoryInvestigationSource,
     InvestigationSource,
@@ -257,6 +258,27 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         if row is None:
             raise HTTPException(404, "transaction not found")
         return row
+
+    @app.get("/v1/geo/transactions")
+    async def geo_transactions(since: int | None = Query(None, ge=0, description="epoch ms"),
+                               decision: Literal["APPROVE", "REVIEW", "DECLINE"] | None = None,
+                               limit: int = Query(1000, ge=1, le=5000),
+                               _: Principal = Depends(require_role("viewer"))) -> dict:
+        txns = list(getattr(investigation, "transactions", None) or [])
+        decisions = dict(getattr(investigation, "decisions", None) or {})
+        return geo_feature_collection(txns, decisions, since, decision, limit)
+
+    @app.get("/v1/geo/impossible-travel")
+    async def geo_impossible_travel(limit: int = Query(50, ge=1, le=500),
+                                    _: Principal = Depends(require_role("viewer"))) -> list[dict]:
+        return impossible_travel(list(getattr(investigation, "transactions", None) or []), limit)
+
+    @app.get("/v1/graph/rings")
+    async def graph_rings(min_size: int = Query(3, ge=2, le=100), limit: int = Query(20, ge=1, le=100),
+                          _: Principal = Depends(require_role("viewer"))) -> dict:
+        txns = list(getattr(investigation, "transactions", None) or [])
+        decisions = dict(getattr(investigation, "decisions", None) or {})
+        return mule_rings(txns, decisions, min_size, limit)
 
     @app.post("/v1/cases/{case_id}/assign")
     async def assign(case_id: str, p: Principal = Depends(require_role("analyst"))) -> dict:
