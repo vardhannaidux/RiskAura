@@ -12,9 +12,9 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 from services.case.investigation import (
@@ -22,6 +22,7 @@ from services.case.investigation import (
     InvestigationSource,
     build_investigation,
 )
+from services.case.transactions_api import MAX_PAGE_SIZE, TxnQuery, find_transaction, query_transactions
 from services.common import metrics as M
 from services.common.auth import Principal, UserStore, login, require_role
 from services.common.cors import add_cors
@@ -224,6 +225,38 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         """Timeline, devices, linked accounts (<= 2 hops) and latest reason codes. PII masked unless admin."""
         limit = max(1, min(timeline_limit, 500))
         return await build_investigation(account_id, investigation, p.role, timeline_limit=limit)
+
+    @app.get("/v1/transactions")
+    async def list_transactions(
+            page: int = Query(1, ge=1),
+            page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
+            sort: Literal["event_time", "amount", "risk_score"] = "event_time",
+            order: Literal["asc", "desc"] = "desc",
+            decision: Literal["APPROVE", "REVIEW", "DECLINE"] | None = None,
+            min_score: float | None = Query(None, ge=0, le=1),
+            max_score: float | None = Query(None, ge=0, le=1),
+            payer_id: str | None = Query(None, min_length=1, max_length=64),
+            payee_id: str | None = Query(None, min_length=1, max_length=64),
+            q: str | None = Query(None, min_length=1, max_length=64),
+            since: int | None = Query(None, ge=0, description="epoch ms, inclusive"),
+            until: int | None = Query(None, ge=0, description="epoch ms, inclusive"),
+            p: Principal = Depends(require_role("viewer"))) -> dict:
+        """Live transactions joined with their decisions. VPAs masked unless admin."""
+        query = TxnQuery(page=page, page_size=page_size, sort=sort, order=order, decision=decision,
+                         min_score=min_score, max_score=max_score, payer_id=payer_id, payee_id=payee_id,
+                         q=q, since=since, until=until)
+        txns = list(getattr(investigation, "transactions", None) or [])
+        decisions = dict(getattr(investigation, "decisions", None) or {})
+        return query_transactions(txns, decisions, query, p.role)
+
+    @app.get("/v1/transactions/{txn_id}")
+    async def get_transaction(txn_id: str, p: Principal = Depends(require_role("viewer"))) -> dict:
+        txns = list(getattr(investigation, "transactions", None) or [])
+        decisions = dict(getattr(investigation, "decisions", None) or {})
+        row = find_transaction(txns, decisions, txn_id, p.role)
+        if row is None:
+            raise HTTPException(404, "transaction not found")
+        return row
 
     @app.post("/v1/cases/{case_id}/assign")
     async def assign(case_id: str, p: Principal = Depends(require_role("analyst"))) -> dict:
