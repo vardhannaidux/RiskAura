@@ -1,22 +1,91 @@
+@import "@fontsource-variable/inter";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: 222 47% 7%;
-  --foreground: 210 40% 96%;
-  --card: 222 40% 11%;
-  --card-foreground: 210 40% 96%;
-  --muted: 222 30% 16%;
-  --muted-foreground: 215 20% 65%;
-  --border: 222 25% 20%;
-  --primary: 199 89% 48%;
-  --primary-foreground: 222 47% 7%;
-  --danger: 0 84% 60%;
-  --warn: 38 92% 50%;
-  --ok: 142 71% 45%;
+/*
+ * Risk Aura design tokens. Dark-first "financial command centre": deep navy surfaces, electric-blue primary,
+ * violet secondary, emerald / amber / red for approve / review / decline. HSL triplets so Tailwind can add
+ * opacity (bg-primary/15). Status colours always come with text or an icon, never colour alone.
+ */
+:root,
+[data-theme="dark"] {
+  --background: 224 44% 6%;
+  --surface: 223 40% 9%;
+  --card: 222 37% 11%;
+  --card-foreground: 214 32% 96%;
+  --elevated: 222 33% 14%;
+  --foreground: 214 32% 96%;
+  --muted: 222 27% 17%;
+  --muted-foreground: 217 17% 68%;
+  --border: 220 22% 20%;
+  --border-strong: 219 20% 28%;
+  --ring: 214 100% 62%;
+
+  --primary: 214 100% 60%;          /* electric blue */
+  --primary-foreground: 224 44% 6%;
+  --secondary: 262 83% 68%;         /* violet */
+  --secondary-foreground: 224 44% 6%;
+  --ok: 152 64% 46%;                /* emerald */
+  --warn: 38 95% 54%;               /* amber */
+  --danger: 0 86% 62%;              /* red */
+  --info: 196 90% 55%;
+
+  --radius: 0.625rem;
+  --shadow-color: 224 60% 2%;
+  color-scheme: dark;
 }
 
-body { @apply bg-background text-foreground antialiased; font-family: system-ui, sans-serif; }
+[data-theme="light"] {
+  --background: 220 30% 97%;
+  --surface: 0 0% 100%;
+  --card: 0 0% 100%;
+  --card-foreground: 224 40% 12%;
+  --elevated: 220 30% 99%;
+  --foreground: 224 40% 12%;
+  --muted: 220 22% 93%;
+  --muted-foreground: 220 12% 38%;
+  --border: 220 18% 86%;
+  --border-strong: 220 16% 74%;
+  --ring: 214 90% 50%;
+  --primary: 214 90% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 262 70% 52%;
+  --secondary-foreground: 0 0% 100%;
+  --ok: 152 70% 32%;
+  --warn: 32 95% 38%;
+  --danger: 0 74% 46%;
+  --info: 199 85% 38%;
+  --shadow-color: 220 30% 60%;
+  color-scheme: light;
+}
+
+@layer base {
+  html { font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif; font-feature-settings: "cv11", "ss01"; }
+  body {
+    @apply min-h-screen bg-background text-foreground antialiased;
+    /* soft ambient light behind the command centre, kept subtle */
+    background-image:
+      radial-gradient(60rem 30rem at 10% -10%, hsl(var(--primary) / 0.07), transparent 60%),
+      radial-gradient(50rem 26rem at 100% 0%, hsl(var(--secondary) / 0.06), transparent 60%);
+    background-attachment: fixed;
+  }
+  :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  [data-density="compact"] { --row-pad: 0.375rem; }
+  [data-density="comfortable"] { --row-pad: 0.625rem; }
+}
+
+@layer utilities {
+  .tabular { font-variant-numeric: tabular-nums; }
+  .glass { background: hsl(var(--card) / 0.72); backdrop-filter: blur(12px) saturate(140%); }
+  .shadow-soft { box-shadow: 0 1px 0 hsl(var(--border) / 0.6) inset, 0 8px 24px -12px hsl(var(--shadow-color) / 0.55); }
+}
 
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+[data-motion="reduced"] *, [data-motion="reduced"] *::before, [data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important; transition-duration: 0.01ms !important;
+}

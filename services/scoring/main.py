@@ -104,7 +104,9 @@ def handle_message(raw: bytes | str | dict[str, Any], engine: ScoringEngine, pro
     """
     try:
         body = raw if isinstance(raw, dict) else json.loads(raw)
-        txn_body = body["txn"] if "txn" in body else {k: v for k, v in body.items() if k != "features"}
+        # Flat records carry pipeline metadata next to the transaction (features, features_source, ...);
+        # validate only the Transaction's own fields so new metadata never sends records to the DLQ.
+        txn_body = body["txn"] if "txn" in body else {k: v for k, v in body.items() if k in Transaction.model_fields}
         txn = Transaction.model_validate(txn_body).scoring_view()
         feats = {k: float(v) for k, v in (body.get("features") or {}).items()}
     except (ValueError, KeyError, TypeError, ValidationError) as e:

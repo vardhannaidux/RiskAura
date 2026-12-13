@@ -94,9 +94,9 @@ class TopicSource(Protocol):
 
 
 class KafkaTopicSource:
-    """One consumer on ``txn.decision`` and ``txn.raw``; ``poll`` returns (topic, value)."""
+    """Consumer on the given topics (default ``txn.decision`` + ``txn.raw``); ``poll`` returns (topic, value)."""
 
-    def __init__(self, bootstrap: str, group: str = "case-live"):
+    def __init__(self, bootstrap: str, group: str = "case-live", topics: tuple[str, ...] | None = None):
         from confluent_kafka import Consumer
 
         from services.common.events import TOPIC_RAW
@@ -104,7 +104,7 @@ class KafkaTopicSource:
         self._c = Consumer({"bootstrap.servers": bootstrap, "group.id": group,
                             "enable.auto.commit": False, "auto.offset.reset": "earliest",
                             "topic.metadata.refresh.interval.ms": 10000})
-        self._c.subscribe([TOPIC_DECISION, TOPIC_RAW])
+        self._c.subscribe(list(topics or (TOPIC_DECISION, TOPIC_RAW)))
 
     def poll(self, timeout: float) -> tuple[str, bytes] | None:
         msg = self._c.poll(timeout)
@@ -119,10 +119,11 @@ class KafkaTopicSource:
         self._c.close()
 
 
-async def handle_live(topic: str, raw: bytes | str | dict, repo: CaseRepository, investigation) -> None:
-    """Route one record: decisions -> repo + investigation; raw transactions -> investigation timeline."""
+async def handle_live(topic: str, raw: bytes | str | dict, repo: CaseRepository | None, investigation) -> None:
+    """Route one record: decisions -> repo (when given) + investigation; raw transactions -> investigation."""
     if topic == TOPIC_DECISION:
-        await handle_decision(raw, repo)
+        if repo is not None:
+            await handle_decision(raw, repo)
         try:
             d = raw if isinstance(raw, dict) else json.loads(raw)
             if hasattr(investigation, "decisions") and d.get("txn_id"):
@@ -144,7 +145,7 @@ async def handle_live(topic: str, raw: bytes | str | dict, repo: CaseRepository,
         del txns[: MAX_RECENT_TXNS // 10]
 
 
-async def run_live_consumer(source: TopicSource, repo: CaseRepository, investigation, stop: asyncio.Event,
+async def run_live_consumer(source: TopicSource, repo: CaseRepository | None, investigation, stop: asyncio.Event,
                             poll_timeout: float = 0.5, commit_every: int = 500,
                             commit_interval_s: float = 2.0) -> int:
     """Commit offsets in batches (every ``commit_every`` records or ``commit_interval_s``): handling is

@@ -62,3 +62,15 @@ def test_rejects_unknown_topics():
     with TestClient(create_app(source=fake_source([]))) as c, pytest.raises(WebSocketDisconnect), \
             c.websocket_connect(f"/ws?token={tok}&topics=secret"):
         pass
+
+
+def test_idle_socket_gets_heartbeats(monkeypatch):
+    """With no traffic the server still sends a heartbeat, so clients can tell idle from dead."""
+    import services.realtime.main as rt
+
+    monkeypatch.setattr(rt, "HEARTBEAT_S", 0.2)
+    app = create_app(source=fake_source([], delay=0.01))
+    tok = create_token("vic", "viewer")
+    with TestClient(app) as c, c.websocket_connect(f"/ws?token={tok}") as ws:
+        msg = ws.receive_json()
+    assert msg["topic"] == "heartbeat" and isinstance(msg["data"]["ts"], int)

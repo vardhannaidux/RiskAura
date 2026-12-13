@@ -309,3 +309,11 @@ def test_handle_message_accepts_flat_feature_service_shape():
     d = handle_message(json.dumps({**good_txn(), "features": {"amount": 250.0}}), engine(gbm_p=0.01), prod)
     assert d is not None and d["txn_id"] == "T1"
     assert [t for t, _, _ in prod.messages] == [TOPIC_DECISION]
+
+
+def test_flat_record_with_extra_pipeline_metadata_is_scored():
+    """Regression: features_source (added by the Postgres feature fallback) sent every record to the DLQ."""
+    prod = InMemoryProducer()
+    body = {**good_txn(), "features": {"amount": 250.0}, "features_source": "redis", "trace": {"id": "x"}}
+    d = handle_message(json.dumps(body), engine(gbm_p=0.01), prod)
+    assert d is not None and [t for t, _, _ in prod.messages] == [TOPIC_DECISION]

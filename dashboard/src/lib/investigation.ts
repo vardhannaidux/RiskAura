@@ -2,7 +2,6 @@
 // Shape mirrors services/case/investigation.py build_investigation().
 import { apiFetch } from "@/lib/api";
 import { CASE_API_URL } from "@/lib/cases";
-import { SAMPLE_INVESTIGATION } from "@/lib/investigation.sample";
 import type { Decision } from "@/lib/types";
 
 export interface TimelineItem {
@@ -56,7 +55,6 @@ export interface Investigation {
   linked_accounts: { max_hops: number; nodes: GraphNode[]; edges: GraphEdge[] };
   reason_codes: ReasonBlock | null;
   truncated: boolean;
-  sample?: boolean;
 }
 
 export function fetchInvestigation(accountId: string, timelineLimit = 100): Promise<Investigation> {
@@ -64,18 +62,4 @@ export function fetchInvestigation(accountId: string, timelineLimit = 100): Prom
     CASE_API_URL,
     `/v1/accounts/${encodeURIComponent(accountId)}?timeline_limit=${timelineLimit}`,
   );
-}
-
-export type InvestigationSource = "live" | "sample";
-
-/** Live data when the API answers, otherwise the bundled sample ring. Never throws. */
-export async function loadInvestigation(
-  accountId: string,
-  fetcher: (id: string) => Promise<Investigation> = fetchInvestigation,
-): Promise<{ data: Investigation; source: InvestigationSource; error: string | null }> {
-  try {
-    return { data: await fetcher(accountId), source: "live", error: null };
-  } catch (e) {
-    return { data: SAMPLE_INVESTIGATION, source: "sample", error: e instanceof Error ? e.message : String(e) };
-  }
 }

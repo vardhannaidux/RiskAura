@@ -147,6 +147,10 @@ async def open_case(repo: CaseRepository, d: DecisionIn, actor: str = "system") 
     return case
 
 
+class _NoHistory:
+    """Investigation sink that ignores everything (the case writer only opens cases)."""
+
+
 def create_app(repo: CaseRepository | None = None, producer: EventProducer | None = None,
                users: UserStore | None = None, investigation: InvestigationSource | None = None,
                consumer_enabled: bool = False) -> FastAPI:
@@ -158,23 +162,30 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        task, stop = None, asyncio.Event()
-        if consumer_enabled:   # txn.decision opens cases; txn.raw feeds the investigation timeline
+        tasks: list[asyncio.Task] = []
+        stop = asyncio.Event()
+        if consumer_enabled:
             from services.case.consumer import KafkaTopicSource, run_live_consumer
-            # A fresh group per start replays the topics (7-day retention) to rebuild the in-memory
-            # investigation history; case creation is idempotent, so replayed decisions are harmless.
+            from services.common.events import TOPIC_DECISION as DEC
+            # 1) case writer: stable group, resumes from its committed offset (no replay) and opens cases.
+            writer = asyncio.create_task(run_live_consumer(
+                KafkaTopicSource(s.kafka_bootstrap, "case-writer", (DEC,)), repo, _NoHistory(), stop))
+            # 2) history loader: a fresh group per start replays raw txns + decisions (7-day retention) into
+            #    the in-memory investigation store only. No database writes, so it catches up in seconds.
             group = f"case-live-{uuid.uuid4().hex[:8]}"
-            task = asyncio.create_task(run_live_consumer(KafkaTopicSource(s.kafka_bootstrap, group), repo,
-                                                         investigation, stop))
-            live["task"] = task
+            loader = asyncio.create_task(run_live_consumer(KafkaTopicSource(s.kafka_bootstrap, group), None, investigation, stop))
+            tasks = [writer, loader]
+            live["task"] = loader
+            live["writer"] = writer
+            task = loader
             task.add_done_callback(lambda t: live.__setitem__(
                 "error", None if t.cancelled() or t.exception() is None else repr(t.exception())[:300]))
         try:
             yield
         finally:
             stop.set()
-            if task is not None:
-                await asyncio.wait({task}, timeout=5)
+            if tasks:
+                await asyncio.wait(set(tasks), timeout=5)
 
     app = FastAPI(title="Risk Aura case service", version="0.1.0", lifespan=lifespan)
     add_cors(app)
@@ -190,6 +201,7 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         task = live.get("task")
         return {"status": "ok", "service": SERVICE,
                 "consumer": None if task is None else ("running" if not task.done() else "stopped"),
+                "case_writer": None if live.get("writer") is None else ("running" if not live["writer"].done() else "stopped"),
                 "consumer_error": live.get("error"),
                 "investigation_txns": len(getattr(investigation, "transactions", []) or []),
                 "investigation_decisions": len(getattr(investigation, "decisions", {}) or {})}
@@ -229,7 +241,7 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         return await build_investigation(account_id, investigation, p.role, timeline_limit=limit)
 
     @app.get("/v1/transactions")
-    async def list_transactions(
+    def list_transactions(
             page: int = Query(1, ge=1),
             page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
             sort: Literal["event_time", "amount", "risk_score"] = "event_time",
@@ -252,7 +264,7 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         return query_transactions(txns, decisions, query, p.role)
 
     @app.get("/v1/transactions/{txn_id}")
-    async def get_transaction(txn_id: str, p: Principal = Depends(require_role("viewer"))) -> dict:
+    def get_transaction(txn_id: str, p: Principal = Depends(require_role("viewer"))) -> dict:
         txns = list(getattr(investigation, "transactions", None) or [])
         decisions = dict(getattr(investigation, "decisions", None) or {})
         row = find_transaction(txns, decisions, txn_id, p.role)
@@ -261,7 +273,7 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         return row
 
     @app.get("/v1/geo/transactions")
-    async def geo_transactions(since: int | None = Query(None, ge=0, description="epoch ms"),
+    def geo_transactions(since: int | None = Query(None, ge=0, description="epoch ms"),
                                decision: Literal["APPROVE", "REVIEW", "DECLINE"] | None = None,
                                limit: int = Query(1000, ge=1, le=5000),
                                _: Principal = Depends(require_role("viewer"))) -> dict:
@@ -270,12 +282,13 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         return geo_feature_collection(txns, decisions, since, decision, limit)
 
     @app.get("/v1/geo/impossible-travel")
-    async def geo_impossible_travel(limit: int = Query(50, ge=1, le=500),
+    def geo_impossible_travel(limit: int = Query(50, ge=1, le=500),
                                     _: Principal = Depends(require_role("viewer"))) -> list[dict]:
         return impossible_travel(list(getattr(investigation, "transactions", None) or []), limit)
 
     @app.get("/v1/graph/rings")
-    async def graph_rings(min_size: int = Query(3, ge=2, le=100), limit: int = Query(20, ge=1, le=100),
+    # CPU work: a plain def runs in FastAPI's thread pool instead of blocking the event loop
+    def graph_rings(min_size: int = Query(3, ge=2, le=100), limit: int = Query(20, ge=1, le=100),
                           _: Principal = Depends(require_role("viewer"))) -> dict:
         txns = list(getattr(investigation, "transactions", None) or [])
         decisions = dict(getattr(investigation, "decisions", None) or {})

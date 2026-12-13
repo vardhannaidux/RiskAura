@@ -34,6 +34,9 @@ from services.common.logging import setup_logging
 from services.common.settings import get_settings
 
 SERVICE = "realtime"
+# With no traffic the socket would be silent and a dead connection looks like a quiet one; a heartbeat
+# frame after this many idle seconds lets the dashboard tell them apart (and keeps proxies from closing it).
+HEARTBEAT_S = float(os.environ.get("WS_HEARTBEAT_S", "20"))
 log = setup_logging(SERVICE)
 TOPICS = (TOPIC_DECISION, TOPIC_ALERTS, TOPIC_LABELS)
 QUEUE_SIZE = 500
@@ -181,7 +184,11 @@ def create_app(source: Source | None = None, hub: Hub | None = None) -> FastAPI:
         sub = hub.subscribe(wanted)
         try:
             while True:
-                await websocket.send_text(await sub.queue.get())
+                try:
+                    msg = await asyncio.wait_for(sub.queue.get(), timeout=HEARTBEAT_S)
+                except TimeoutError:
+                    msg = json.dumps({"topic": "heartbeat", "data": {"ts": int(time.time() * 1000)}})
+                await websocket.send_text(msg)
         except WebSocketDisconnect:
             pass
         finally:

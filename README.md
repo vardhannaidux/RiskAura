@@ -174,3 +174,54 @@ Cloudflare quick tunnel, so the site works only while the laptop is on with Dock
   republishes only that file.
 - Needs `D:\tools\cloudflared.exe` and a one-time `npx vercel login`. `deploy/hf/` holds an all-in-one
   image for a Hugging Face Docker Space, which needs a paid plan.
+
+## Frontend (dashboard/)
+
+React 18 + TypeScript + Vite, Tailwind with design tokens (dark-first, light theme available), Radix UI
+primitives, TanStack Query for server data, Zustand for client state, ECharts + Recharts, Cytoscape (dagre
+layout), Mapbox GL + Turf. Every page is a lazy route; Mapbox, ECharts and Cytoscape load only with the pages
+that use them.
+
+```powershell
+cd dashboard
+npm ci
+npm run dev          # http://localhost:5173 (needs the Compose stack for data)
+npm test             # Vitest + Testing Library + axe
+npm run lint         # ESLint (TypeScript, React hooks, jsx-a11y)
+npm run build        # type-check + production build
+powershell -File ..\scripts\e2e.ps1   # Playwright against the running stack
+```
+
+**Environment** (repo-root `.env`, only `VITE_*` reach the browser; never put secrets here):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITE_API_URL` | `http://localhost:8000` | gateway (login, system health) |
+| `VITE_CASE_API_URL` | `http://localhost:8003` | cases, transactions, investigation, geo, rings |
+| `VITE_MODEL_API_URL` | `http://localhost:8002` | model health and registry |
+| `VITE_ATTACK_API_URL` | `http://localhost:8006` | attack simulator |
+| `VITE_WS_URL` | `ws://localhost:8005/ws` | live feed (`/ws` works behind a proxy) |
+| `VITE_MAPBOX_TOKEN` | empty | public `pk.` token; without it maps show the same data as tables |
+| `VITE_GRAFANA_URL` | empty | adds a Grafana link on System health |
+
+A hosted build reads `/config.json` (`{"backend": "https://..."}`) at startup instead, so a new backend address
+needs no rebuild.
+
+**Modules:** Control room, Transactions (server-side paging/sorting/filters, virtualised rows, detail drawer),
+System health, Cases (priority queue, assign, confirm-before-label, evidence, admin audit trail),
+Investigate (timeline, SHAP reasons, layer scores, devices, network, map), Graph intelligence (detected rings or
+any account, four layouts, filters, node inspector with money in/out), Models & MLOps (PR, calibration,
+confusion, PSI drift, registry), Attack simulator (12 scenarios, live detection timeline, results comparison).
+
+**Real-time:** Kafka → realtime service → `/ws` → `services/realtime.ts` (backoff with jitter, heartbeat
+watchdog: the server sends a heartbeat after 20 s idle and 45 s of silence forces a reconnect, validation,
+250 ms batching) → Zustand live store (bounded, de-duplicated) → components.
+
+**Security:** JWT bearer tokens (the backend does not issue cookies), session expiry handled client-side,
+protected routes and role-gated controls (viewer / analyst / admin) that mirror, never replace, the API's own
+checks; PII masked by the API for non-admins; post-login redirects limited to same-app paths.
+
+**Dependencies left out on purpose:** `motion` (framer-motion is the same library, already installed),
+graphology (Cytoscape provides the graph algorithms used), D3 (ECharts + Recharts cover the charts), Lottie (no
+vector animation assets), Lenis (smooth scrolling fights scrollable tables and maps). See
+`docs/frontend-plan.md`.

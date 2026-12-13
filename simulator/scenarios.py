@@ -96,6 +96,10 @@ class ScenarioContext:
             lon: float | None = None, city: str | None = None, scenario: str | None = None,
             incident: str | None = None, fraud: bool = True, sim: bool = False, pin: int = 1,
             ip_key: int | None = None) -> None:
+        if payer["id"] == payee["id"]:
+            # A random pick can land on the same account (e.g. a mule hop back to itself). UPI rejects
+            # self-payments and so does Transaction validation, so the money simply stays put.
+            return
         self._n += 1
         k = ip_key if ip_key is not None else payer["ip_key"]
         self.rows.append({

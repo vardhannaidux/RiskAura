@@ -114,8 +114,10 @@ def test_mule_ring_found_with_totals_and_central_accounts():
     assert ("A", "B", "money") in kinds and ("B", "C", "money") in kinds
     # A and C share device DA (T1 and T4), so the pair is also linked by a device edge
     assert ("A", "C", "shared_device") in kinds
-    money_ac = next(e for e in ring["edges"] if e["source"] == "A" and e["target"] == "C" and e["kind"] == "money")
-    assert money_ac["count"] == 2 and money_ac["amount"] == 4800.0      # C->A 4700 and A->C 100
+    # money edges keep their direction: C->A 4700 and A->C 100 are two flows, not one merged pair
+    def flow(src, dst):
+        return next(e for e in ring["edges"] if e["source"] == src and e["target"] == dst and e["kind"] == "money")
+    assert flow("C", "A")["amount"] == 4700.0 and flow("A", "C")["amount"] == 100.0
     assert len(ring["central"]) == 3
     assert all(set(c) == {"account_id", "degree", "pagerank"} for c in ring["central"])
     assert sum(c["pagerank"] for c in ring["central"]) == pytest.approx(1.0, abs=1e-5)
@@ -186,3 +188,24 @@ def test_endpoint_responses(client):
     assert len(hits) == 1 and hits[0]["to"]["txn_id"] == "T7" and hits[0]["kmh"] > 900
     rings = c.get("/v1/graph/rings?min_size=3&limit=20", headers=hdr("vic")).json()
     assert rings["count"] == 1 and rings["rings"][0]["members"] == ["A", "B", "C"]
+
+
+def test_rings_scale_linearly_with_history():
+    """Regression: every community rescanned every edge (quadratic); 40k txns took minutes."""
+    import random
+    import time
+
+    rnd = random.Random(1)
+    txns, decisions = [], {}
+    for i in range(40_000):
+        a, b = f"U{rnd.randrange(8000)}", f"U{rnd.randrange(8000)}"
+        if a == b:
+            continue
+        tid = f"T{i}"
+        txns.append({"txn_id": tid, "payer_id": a, "payee_id": b, "amount": 100.0, "event_time": i, "device_id": f"D{rnd.randrange(9000)}"})
+        if rnd.random() < 0.25:
+            decisions[tid] = {"decision": "DECLINE"}
+    t0 = time.perf_counter()
+    r = mule_rings(txns, decisions, min_size=3, limit=20)
+    assert time.perf_counter() - t0 < 10
+    assert len(r["rings"]) <= 20 and r["count"] >= len(r["rings"])

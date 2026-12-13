@@ -7,11 +7,13 @@ import "./index.css";
 // Load /config.json first: the API modules read the backend address when they are first imported.
 async function boot() {
   await loadRuntimeConfig();
-  const { default: App } = await import("./App");
+  const [{ default: App }, { AppProviders }] = await Promise.all([import("./App"), import("./app/providers")]);
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-      <BrowserRouter>
-        <App />
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <AppProviders>
+          <App />
+        </AppProviders>
       </BrowserRouter>
     </React.StrictMode>,
   );

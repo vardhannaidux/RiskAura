@@ -1,7 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { attackProgress } from "@/components/AttackTracker";
-import { AttackLauncher } from "@/components/AttackLauncher";
+import { progress as attackProgress } from "@/features/attacks/AttackLabPage";
 import { apiFetch, ApiError, getToken, setToken } from "@/lib/api";
 import { label, launchAttack } from "@/lib/attacks";
 
@@ -38,34 +36,6 @@ describe("attacks", () => {
 
   it("labels scenarios for humans", () => {
     expect(label("mule_ring_layering")).toBe("Mule ring layering");
-  });
-
-  it("asks for sign-in when there is no token", () => {
-    render(<AttackLauncher />);
-    expect(screen.getByRole("form", { name: /sign in/i })).toBeInTheDocument();
-  });
-
-  it("lists scenarios from the API and reports a launch", async () => {
-    setToken("t");
-    mockFetch((_url, init) =>
-      init.method === "POST"
-        ? [200, { scenario: "account_takeover", incidents: 1, transactions: 7, txn_ids: [], launched_by: "a" }]
-        : [200, ["account_takeover", "velocity_burst"]],
-    );
-    render(<AttackLauncher />);
-    const btn = await screen.findByRole("button", { name: "Account takeover" });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Refund abuse" })).toBeNull());
-    fireEvent.click(btn);
-    expect(await screen.findByRole("status")).toHaveTextContent("7 transactions");
-  });
-
-  it("shows the API error and falls back to known scenarios when offline", async () => {
-    setToken("t");
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
-    render(<AttackLauncher />);
-    expect(await screen.findByText(/not reachable/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Velocity burst" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to fetch");
   });
 
   it("ApiError keeps the status", () => {

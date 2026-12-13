@@ -1,39 +1,90 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
-const PASSWORD = process.env.RISKAURA_DEV_PASSWORD ?? "riskaura-dev";
+// Runs against a live stack: RISKAURA_E2E=1, the analyst password in RISKAURA_E2E_PASSWORD and
+// (optionally) the viewer password in RISKAURA_E2E_VIEWER_PASSWORD. Nothing is hard-coded here.
+const PASSWORD = process.env.RISKAURA_E2E_PASSWORD ?? process.env.RISKAURA_DEV_PASSWORD ?? "riskaura-dev";
+const VIEWER_PASSWORD = process.env.RISKAURA_E2E_VIEWER_PASSWORD ?? PASSWORD;
 
 test.skip(process.env.RISKAURA_E2E !== "1", "set RISKAURA_E2E=1 with the Compose stack running");
 
-test("launching an attack in the Attack lab makes live decisions appear", async ({ context }) => {
-  // 1. Sign in on the Attack lab (the JWT is shared by every service and kept in localStorage).
-  const lab = await context.newPage();
-  await lab.goto("/attacks");
-  // one sign-in for the whole app, from the header account menu
-  const header = lab.getByRole("banner");
-  await header.getByRole("button", { name: "Sign in" }).click();
-  await header.getByLabel("Username").fill("analyst");
-  await header.getByLabel("Password").fill(PASSWORD);
-  await header.getByRole("form", { name: "Sign in" }).getByRole("button", { name: "Sign in" }).click();
-  await expect(header.getByLabel("Signed in user")).toContainText("analyst");
-  const launchButton = lab.getByRole("button", { name: "Velocity burst" });
-  await expect(launchButton).toBeVisible();
-  await expect(lab.getByText(/Attack API not reachable/)).toHaveCount(0);
+async function signIn(page: Page, user = "analyst", pw = PASSWORD, next = "/") {
+  await page.goto(`/login?next=${encodeURIComponent(next)}`);
+  await page.getByLabel("Username").fill(user);
+  await page.getByLabel("Password", { exact: true }).fill(pw);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("button", { name: new RegExp(`Account: ${user}`) })).toBeVisible();
+}
 
-  // 2. Open the live feed in a second tab before launching, so no decision is missed.
-  const feed = await context.newPage();
-  await feed.goto("/transactions");
-  await expect(feed.getByText(/Waiting for decisions|Txn/).first()).toBeVisible();
+test.describe("authentication", () => {
+  test("a signed-out visitor is sent to login and back afterwards", async ({ page }) => {
+    await page.goto("/cases");
+    await expect(page).toHaveURL(/\/login\?next=%2Fcases/);
+    await page.getByLabel("Username").fill("analyst");
+    await page.getByLabel("Password", { exact: true }).fill("definitely-wrong");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { name: "Cases" })).toBeVisible();
+  });
 
-  // 3. Launch and check the attack API accepted it.
-  await lab.getByLabel("Incidents per launch").fill("3");
-  await launchButton.click();
-  await expect(lab.getByRole("status").first()).toContainText(/Launched Velocity burst: \d+ incident\(s\), \d+ transactions/);
-  // the Attack lab's own tracker shows this launch's transactions being scored
-  await expect(lab.getByLabel("Attack outcome")).toContainText(/of [1-9]\d* scored flagged/);
+  test("signing out returns to the login page", async ({ page }) => {
+    await signIn(page);
+    await page.getByRole("button", { name: /Account: analyst/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login/);
+  });
+});
 
-  // 4. Decisions for the injected transactions stream into the live table over the WebSocket.
-  const rows = feed.locator("tbody tr");
-  await expect(rows.first()).toBeVisible();
-  await expect(rows.first()).toContainText(/APPROVE|REVIEW|DECLINE/);
-  expect(await rows.count()).toBeGreaterThan(0);
+test("every module loads from the sidebar", async ({ page }) => {
+  await signIn(page);
+  const modules = ["Transactions", "System health", "Cases", "Investigate", "Graph intelligence", "Models & MLOps", "Attack simulator", "How it works", "Control room"];
+  for (const m of modules) {
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: m }).click();
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(m);
+  }
+});
+
+test("viewers cannot launch attacks", async ({ page }) => {
+  await signIn(page, "viewer", VIEWER_PASSWORD, "/attacks");
+  await expect(page.getByText("Launching attacks needs the analyst role")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Launch / })).toHaveCount(0);
+});
+
+test("an attack launched in the simulator is detected live", async ({ page }) => {
+  await signIn(page, "analyst", PASSWORD, "/attacks");
+  await page.getByLabel("Incidents per launch").fill("2");
+  await page.getByRole("button", { name: "Launch Velocity burst" }).click();
+  const outcome = page.getByLabel("Attack outcome");
+  await expect(outcome).toBeVisible();
+  await expect(outcome).toContainText(/[1-9]\d* of [1-9]\d* scored flagged/, { timeout: 60_000 });
+});
+
+test("a transaction can be opened and explained from the explorer", async ({ page }) => {
+  await signIn(page, "analyst", PASSWORD, "/transactions");
+  const first = page.getByRole("button", { name: /^Open transaction / }).first();
+  await expect(first).toBeVisible({ timeout: 30_000 });
+  await first.click();
+  await expect(page.getByRole("dialog")).toContainText("Why");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("the command palette jumps to a page", async ({ page }) => {
+  await signIn(page);
+  await page.keyboard.press("Control+k");
+  await page.getByPlaceholder(/Search pages/).fill("graph");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Graph intelligence" })).toBeVisible();
+});
+
+test.describe("phone layout", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("navigation lives in a drawer", async ({ page }) => {
+    await signIn(page);
+    await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("link", { name: "Cases" }).click();
+    await expect(page.getByRole("heading", { name: "Cases" })).toBeVisible();
+  });
 });

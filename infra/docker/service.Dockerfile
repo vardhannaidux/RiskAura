@@ -12,7 +12,9 @@ RUN mkdir -p services simulator ml && touch services/__init__.py simulator/__ini
 COPY services ./services
 COPY simulator ./simulator
 COPY ml ./ml
+COPY alembic.ini ./
+COPY db/migrations ./db/migrations
 ARG SERVICE
-ENV SERVICE=${SERVICE}
+ENV SERVICE=${SERVICE} PYTHONPATH=/app
 EXPOSE 8000
 CMD ["sh", "-c", "uvicorn services.${SERVICE}.main:app --host 0.0.0.0 --port 8000"]

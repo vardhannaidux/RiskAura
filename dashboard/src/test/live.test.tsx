@@ -1,8 +1,6 @@
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backoffMs, feedUrl, kpis, parseMessage, pushCapped, resolveWsUrl, useLiveFeed } from "@/lib/live";
-import { MemoryRouter } from "react-router-dom";
-import { TransactionsTable } from "@/pages/Transactions";
 import type { DecisionEvent } from "@/lib/types";
 
 const dec = (id: string, over: Partial<DecisionEvent> = {}): DecisionEvent => ({
@@ -90,19 +88,6 @@ describe("useLiveFeed", () => {
     expect(FakeWS.last).not.toBe(first);
     unmount();
     expect(FakeWS.last!.closed).toBe(true);
-  });
-});
-
-describe("TransactionsTable", () => {
-  it("renders live decisions", () => {
-    render(<MemoryRouter><TransactionsTable feed={{ status: "open", alerts: [], decisions: [dec("T5", { decision: "DECLINE", degraded: true })] }} /></MemoryRouter>);
-    expect(screen.getByText("T5")).toBeInTheDocument();
-    expect(screen.getByText(/DECLINE \(rules only\)/)).toBeInTheDocument();
-  });
-
-  it("shows a waiting message with no data", () => {
-    render(<MemoryRouter><TransactionsTable feed={{ status: "open", alerts: [], decisions: [] }} /></MemoryRouter>);
-    expect(screen.getByText(/Waiting for decisions/)).toBeInTheDocument();
   });
 });
 

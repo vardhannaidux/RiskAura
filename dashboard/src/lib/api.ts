@@ -1,5 +1,5 @@
 // Small fetch wrapper shared by every page: base URLs from env, JWT from localStorage.
-import { useSyncExternalStore } from "react";
+import { type Session, useAuthStore } from "@/store/auth";
 import { backendUrl } from "@/lib/config";
 
 export const API_URL =
@@ -7,59 +7,27 @@ export const API_URL =
 export const ATTACK_API_URL =
   backendUrl("/api/attack") ?? (import.meta.env.VITE_ATTACK_API_URL as string | undefined) ?? "http://localhost:8006";
 
-const TOKEN_KEY = "riskaura.token";
+// Session state lives in the Zustand auth store (store/auth.ts); these helpers keep the older call sites working.
+export type { Session } from "@/store/auth";
+export { decodeSession } from "@/store/auth";
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return useAuthStore.getState().token;
 }
 
-const listeners = new Set<() => void>();
-
-/** Store (or clear) the JWT and tell every subscribed component, so the whole app signs in/out at once. */
-export function setToken(token: string | null): void {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
-  listeners.forEach((l) => l());
-}
-
-export function subscribeToken(listener: () => void): () => void {
-  listeners.add(listener);
-  const onStorage = (e: StorageEvent) => e.key === TOKEN_KEY && listener();   // other tabs
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
+/** Store (or clear) the JWT; every component reading the auth store updates at once. */
+export function setToken(token: string | null, reason?: "expired" | "signed-out" | "unauthorized"): void {
+  useAuthStore.getState().setToken(token, reason ?? (token ? null : "signed-out"));
 }
 
 /** The current JWT; re-renders the caller whenever it changes. */
 export function useToken(): string | null {
-  return useSyncExternalStore(subscribeToken, getToken, () => null);
-}
-
-export interface Session {
-  username: string;
-  role: string;
-  expiresAt: number | null;   // ms since epoch
-}
-
-/** Read the (unverified) claims of a JWT for display only; the services verify it. */
-export function decodeSession(token: string | null, now = Date.now()): Session | null {
-  if (!token) return null;
-  try {
-    const part = token.split(".")[1];
-    const json = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
-    const expiresAt = typeof json.exp === "number" ? json.exp * 1000 : null;
-    if (expiresAt !== null && expiresAt <= now) return null;
-    return { username: String(json.sub ?? "?"), role: String(json.role ?? "viewer"), expiresAt };
-  } catch {
-    return null;
-  }
+  return useAuthStore((s) => s.token);
 }
 
 /** Signed-in user (or null), kept in step with sign-in and sign-out anywhere in the app. */
 export function useSession(): Session | null {
-  return decodeSession(useToken());
+  return useAuthStore((s) => s.session);
 }
 
 export class ApiError extends Error {
@@ -85,7 +53,7 @@ export async function apiFetch<T>(base: string, path: string, init: RequestInit 
     } catch {
       /* non-JSON error body */
     }
-    if (res.status === 401) setToken(null);
+    if (res.status === 401) setToken(null, "unauthorized");
     throw new ApiError(res.status, detail || `HTTP ${res.status}`);
   }
   return (await res.json()) as T;

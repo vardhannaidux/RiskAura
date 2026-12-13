@@ -136,15 +136,19 @@ def mule_rings(txns: Sequence[Mapping[str, Any]], decisions: Mapping[str, Mappin
                min_size: int, limit: int) -> dict[str, Any]:
     """Rings: communities of accounts joined by flagged money flows and shared devices.
 
-    Flagged = REVIEW or DECLINE. Money edges come from flagged transactions only; shared-device edges link
-    accounts that used the same device on a flagged transaction. Rings are sorted by total INR moved."""
+    Flagged = REVIEW or DECLINE. Money edges come from flagged transactions only and keep their direction
+    (payer -> payee); shared-device edges link accounts that used the same device on a flagged transaction.
+    Rings are sorted by total INR moved. Linear in the history: edges are grouped by community in one pass,
+    and the per-ring extras (PageRank, flagged share) are computed only for the rings returned.
+    """
     flagged = [t for t in txns if (decisions.get(t["txn_id"]) or {}).get("decision") in FLAGGED]
     money: dict[tuple[str, str], dict[str, float]] = {}
     devices: dict[str, set[str]] = defaultdict(set)
     for t in flagged:
         a, b = t["payer_id"], t["payee_id"]
-        key = (min(a, b), max(a, b))
-        e = money.setdefault(key, {"amount": 0.0, "count": 0})
+        if a == b:
+            continue
+        e = money.setdefault((a, b), {"amount": 0.0, "count": 0})
         e["amount"] += float(t["amount"])
         e["count"] += 1
         if t.get("device_id"):
@@ -158,7 +162,10 @@ def mule_rings(txns: Sequence[Mapping[str, Any]], decisions: Mapping[str, Mappin
                     shared[(a, b)] += 1
 
     nodes = sorted({n for pair in list(money) + list(shared) for n in pair})
-    weights: dict[tuple[str, str], float] = {k: float(v["count"]) for k, v in money.items()}
+    weights: dict[tuple[str, str], float] = {}
+    for (a, b), v in money.items():          # community detection treats links as undirected
+        k = (min(a, b), max(a, b))
+        weights[k] = weights.get(k, 0.0) + float(v["count"])
     for k, c in shared.items():
         weights[k] = weights.get(k, 0.0) + float(c)
     label = _label_propagation(nodes, weights)
@@ -166,40 +173,38 @@ def mule_rings(txns: Sequence[Mapping[str, Any]], decisions: Mapping[str, Mappin
     groups: dict[str, list[str]] = defaultdict(list)
     for n in nodes:
         groups[label[n]].append(n)
+    big = {lbl for lbl, m in groups.items() if len(m) >= min_size}
 
-    touching_all: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
-    for t in txns:
-        touching_all[t["payer_id"]].append(t)
-        if t["payee_id"] != t["payer_id"]:
-            touching_all[t["payee_id"]].append(t)
+    # one pass: every edge goes to its community (both ends share a label, else it links two rings)
+    edges_by: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for (a, b), e in sorted(money.items()):
+        if label[a] == label[b] and label[a] in big:
+            edges_by[label[a]].append({"source": a, "target": b, "kind": "money", "amount": round(e["amount"], 2),
+                                       "count": int(e["count"])})
+    for (a, b), c in sorted(shared.items()):
+        if label[a] == label[b] and label[a] in big:
+            edges_by[label[a]].append({"source": a, "target": b, "kind": "shared_device", "amount": 0.0, "count": int(c)})
+
+    ranked = sorted(big, key=lambda lbl: (-sum(e["amount"] for e in edges_by[lbl] if e["kind"] == "money"),
+                                           -len(groups[lbl]), min(groups[lbl])))
+    chosen = ranked[:limit]
+    wanted = {m for lbl in chosen for m in groups[lbl]}
+    touching: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for t in txns:                                 # only the accounts of the returned rings
+        if t["payer_id"] in wanted:
+            touching[t["payer_id"]].append(t)
+        if t["payee_id"] in wanted and t["payee_id"] != t["payer_id"]:
+            touching[t["payee_id"]].append(t)
 
     rings: list[dict[str, Any]] = []
-    for members in groups.values():
-        if len(members) < min_size:
-            continue
-        mset = set(members)
-        members = sorted(members)
-        ring_edges: list[dict[str, Any]] = []
-        for (a, b), e in sorted(money.items()):
-            if a in mset and b in mset:
-                ring_edges.append({"source": a, "target": b, "kind": "money", "amount": round(e["amount"], 2),
-                                   "count": int(e["count"])})
-        for (a, b), c in sorted(shared.items()):
-            if a in mset and b in mset:
-                ring_edges.append({"source": a, "target": b, "kind": "shared_device", "amount": 0.0,
-                                   "count": int(c)})
-        total_inr = round(sum(e["amount"] for e in ring_edges if e["kind"] == "money"), 2)
-
-        seen_txn: dict[str, Mapping[str, Any]] = {}
-        for m in members:
-            for t in touching_all.get(m, []):
-                seen_txn[t["txn_id"]] = t
+    for lbl in chosen:
+        members = sorted(groups[lbl])
+        ring_edges = edges_by[lbl]
+        seen_txn = {t["txn_id"] for m in members for t in touching.get(m, [])}
         flagged_here = sum(1 for tid in seen_txn if (decisions.get(tid) or {}).get("decision") in FLAGGED)
-        flagged_share = round(flagged_here / len(seen_txn), 4) if seen_txn else 0.0
-
         pr_edges = [(e["source"], e["target"], float(e["count"])) for e in ring_edges]
         pr = _pagerank(members, pr_edges)
-        degree = Counter()
+        degree: Counter[str] = Counter()
         for a, b, _ in pr_edges:
             degree[a] += 1
             degree[b] += 1
@@ -209,9 +214,8 @@ def mule_rings(txns: Sequence[Mapping[str, Any]], decisions: Mapping[str, Mappin
             "size": len(members),
             "members": members,
             "edges": ring_edges,
-            "total_inr": total_inr,
-            "flagged_share": flagged_share,
+            "total_inr": round(sum(e["amount"] for e in ring_edges if e["kind"] == "money"), 2),
+            "flagged_share": round(flagged_here / len(seen_txn), 4) if seen_txn else 0.0,
             "central": [{"account_id": m, "degree": int(degree[m]), "pagerank": round(pr[m], 6)} for m in central],
         })
-    rings.sort(key=lambda r: (-r["total_inr"], -r["size"], r["id"]))
-    return {"rings": rings[:limit], "count": len(rings), "flagged_transactions": len(flagged)}
+    return {"rings": rings, "count": len(big), "flagged_transactions": len(flagged)}

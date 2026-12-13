@@ -1,21 +1,36 @@
 /** @type {import('tailwindcss').Config} */
+const c = (v) => `hsl(var(--${v}) / <alpha-value>)`;
+
 export default {
-  darkMode: ["class"],
+  darkMode: ["class", '[data-theme="dark"]'],
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        border: "hsl(var(--border))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        muted: { DEFAULT: "hsl(var(--muted))", foreground: "hsl(var(--muted-foreground))" },
-        primary: { DEFAULT: "hsl(var(--primary))", foreground: "hsl(var(--primary-foreground))" },
-        card: { DEFAULT: "hsl(var(--card))", foreground: "hsl(var(--card-foreground))" },
-        danger: "hsl(var(--danger))",
-        warn: "hsl(var(--warn))",
-        ok: "hsl(var(--ok))",
+        border: c("border"),
+        "border-strong": c("border-strong"),
+        ring: c("ring"),
+        background: c("background"),
+        surface: c("surface"),
+        elevated: c("elevated"),
+        foreground: c("foreground"),
+        muted: { DEFAULT: c("muted"), foreground: c("muted-foreground") },
+        primary: { DEFAULT: c("primary"), foreground: c("primary-foreground") },
+        secondary: { DEFAULT: c("secondary"), foreground: c("secondary-foreground") },
+        card: { DEFAULT: c("card"), foreground: c("card-foreground") },
+        danger: c("danger"),
+        warn: c("warn"),
+        ok: c("ok"),
+        info: c("info"),
       },
-      borderRadius: { lg: "0.5rem", md: "0.375rem", sm: "0.25rem" },
+      fontFamily: { sans: ['"Inter Variable"', "Inter", "ui-sans-serif", "system-ui", "sans-serif"] },
+      fontSize: { "2xs": ["0.6875rem", { lineHeight: "1rem" }] },
+      borderRadius: { lg: "var(--radius)", md: "calc(var(--radius) - 2px)", sm: "calc(var(--radius) - 4px)" },
+      keyframes: {
+        "slide-in": { from: { transform: "translateY(-4px)", opacity: "0" }, to: { transform: "none", opacity: "1" } },
+        pulse2: { "0%,100%": { opacity: "1" }, "50%": { opacity: ".45" } },
+      },
+      animation: { "slide-in": "slide-in 180ms ease-out", pulse2: "pulse2 2s ease-in-out infinite" },
     },
   },
   plugins: [],

@@ -51,3 +51,18 @@ def test_no_self_payments_across_seeds():
     for seed in (25, 26, 29, 33):
         df = _Sim(_Cfg(n_users=2_000, days=1, seed=seed)).day(0)
         assert not (df["payer_id"] == df["payee_id"]).any(), seed
+
+
+def test_no_scenario_emits_a_self_payment():
+    """Regression: mule_ring_layering could route a hop from a mule to itself, crashing the attack API."""
+    from simulator.api import records_for_stream
+    from simulator.config import SimConfig as _Cfg
+    from simulator.engine import Simulator as _Sim
+    from simulator.scenarios import SCENARIOS
+
+    sim = _Sim(_Cfg(n_users=2_000, days=1, seed=3))
+    for name in SCENARIOS:
+        for _ in range(15):
+            df = sim.inject(name, count=2)
+            assert not (df["payer_id"] == df["payee_id"]).any(), name
+            records_for_stream(df, 1_800_000_000_000)   # validates every row like the attack API does

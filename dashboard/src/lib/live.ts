@@ -15,17 +15,38 @@ export const TOPICS = ["txn.decision", "alerts"] as const;
 export type Topic = (typeof TOPICS)[number];
 export type LiveStatus = "no-token" | "connecting" | "open" | "closed";
 
+export interface LabelEvent {
+  txn_id: string;
+  case_id: string;
+  analyst_id: string;
+  labelled_at: number;
+  is_fraud: boolean;
+  fraud_type?: string | null;
+}
+
 export type LiveMessage =
   | { topic: "txn.decision"; data: DecisionEvent }
-  | { topic: "alerts"; data: AlertEvent };
+  | { topic: "alerts"; data: AlertEvent }
+  | { topic: "labels"; data: LabelEvent }
+  | { topic: "heartbeat"; data: { ts: number } };
+
+const DECISIONS = new Set(["APPROVE", "REVIEW", "DECLINE"]);
 
 /** Parse one realtime-service frame ({"topic": ..., "data": ...}); null for anything malformed. */
 export function parseMessage(raw: string): LiveMessage | null {
   try {
     const m = JSON.parse(raw);
     if (!m || typeof m !== "object" || typeof m.data !== "object" || m.data === null) return null;
-    if (m.topic === "txn.decision" && typeof m.data.txn_id === "string") return m as LiveMessage;
-    if (m.topic === "alerts" && typeof m.data.alert_id === "string") return m as LiveMessage;
+    const d = m.data;
+    if (m.topic === "txn.decision" && typeof d.txn_id === "string") {
+      // validate what the UI relies on; tolerate missing optional fields
+      if (d.decision !== undefined && !DECISIONS.has(d.decision)) return null;
+      if (d.risk_score !== undefined && typeof d.risk_score !== "number") return null;
+      return m as LiveMessage;
+    }
+    if (m.topic === "alerts" && typeof d.alert_id === "string") return m as LiveMessage;
+    if (m.topic === "labels" && typeof d.case_id === "string" && typeof d.txn_id === "string") return m as LiveMessage;
+    if (m.topic === "heartbeat" && typeof d.ts === "number") return m as LiveMessage;
     return null;
   } catch {
     return null;
@@ -100,7 +121,7 @@ export function useLiveConnection(max = 200, tokenOverride?: string | null, enab
         const m = parseMessage(String(ev.data));
         if (!m) return;
         if (m.topic === "txn.decision") setDecisions((l) => pushCapped(l, m.data, (d) => d.txn_id, max));
-        else setAlerts((l) => pushCapped(l, m.data, (a) => a.alert_id, max));
+        else if (m.topic === "alerts") setAlerts((l) => pushCapped(l, m.data, (a) => a.alert_id, max));
       };
       ws.onclose = () => {
         setStatus("closed");
