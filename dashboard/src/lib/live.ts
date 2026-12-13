@@ -2,7 +2,13 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useToken } from "@/lib/api";
 import type { AlertEvent, DecisionEvent } from "@/lib/types";
 
-export const WS_URL = (import.meta.env.VITE_WS_URL as string | undefined) ?? "ws://localhost:8005/ws";
+/** "/ws" (same host, behind a proxy) or a full ws:// / wss:// URL. */
+export function resolveWsUrl(url: string, loc: { protocol: string; host: string } = window.location): string {
+  if (!url.startsWith("/")) return url;
+  return `${loc.protocol === "https:" ? "wss" : "ws"}://${loc.host}${url}`;
+}
+
+export const WS_URL = resolveWsUrl((import.meta.env.VITE_WS_URL as string | undefined) ?? "ws://localhost:8005/ws");
 export const TOPICS = ["txn.decision", "alerts"] as const;
 export type Topic = (typeof TOPICS)[number];
 export type LiveStatus = "no-token" | "connecting" | "open" | "closed";

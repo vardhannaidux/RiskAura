@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { attackProgress } from "@/components/AttackTracker";
 import { AttackLauncher } from "@/components/AttackLauncher";
 import { apiFetch, ApiError, getToken, setToken } from "@/lib/api";
 import { label, launchAttack } from "@/lib/attacks";
@@ -73,8 +74,7 @@ describe("attacks", () => {
 });
 
 describe("attackProgress", () => {
-  it("counts scored and flagged transactions of one launch only", async () => {
-    const { attackProgress } = await import("@/components/AttackTracker");
+  it("counts scored and flagged transactions of one launch only", () => {
     const dec = (txn_id: string, decision: "APPROVE" | "REVIEW" | "DECLINE") => ({
       txn_id, payer_id: "U1", decided_at: 1, decision, risk_score: 0.5, layer_scores: {}, reason_codes: [],
       model_version: "m", latency_ms: 5,

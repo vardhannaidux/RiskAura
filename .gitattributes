@@ -1,5 +1,4 @@
-* text=auto
+# Shell scripts and container configs must keep LF line endings (they run inside Linux containers)
 *.sh text eol=lf
-*.py text eol=lf
-Dockerfile text eol=lf
-*.Dockerfile text eol=lf
+deploy/** text eol=lf
+infra/docker/** text eol=lf

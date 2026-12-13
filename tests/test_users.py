@@ -86,3 +86,17 @@ def test_alembic_upgrade_creates_table_and_is_idempotent(tmp_path):
     metadata.create_all(create_engine(url))          # table made by init SQL instead of Alembic
     command.upgrade(cfg, "head")                      # must not fail
     SqlUserStore(url).add("after", PW, "viewer")
+
+
+def test_dev_store_role_password_override(monkeypatch):
+    from services.common.users import dev_user_store
+
+    monkeypatch.setenv("RISKAURA_DEV_PASSWORD", "shared-dev-password")
+    monkeypatch.setenv("RISKAURA_VIEWER_PASSWORD", "viewer-only-password")
+    from services.common.auth import verify_password
+
+    store = dev_user_store()
+    viewer_hash, admin_hash = store.get("viewer")[0], store.get("admin")[0]
+    assert verify_password("viewer-only-password", viewer_hash)
+    assert not verify_password("shared-dev-password", viewer_hash)
+    assert verify_password("shared-dev-password", admin_hash)

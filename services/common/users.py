@@ -114,11 +114,14 @@ def sync_dsn(s: Settings) -> str:
 
 
 def dev_user_store() -> InMemoryUserStore:
-    """Local-dev users admin/analyst/viewer, all with RISKAURA_DEV_PASSWORD (default riskaura-dev)."""
+    """Local-dev users admin/analyst/viewer, all with RISKAURA_DEV_PASSWORD (default riskaura-dev).
+
+    RISKAURA_<ROLE>_PASSWORD overrides one role (e.g. a shareable viewer password on a public demo).
+    """
     pw = os.environ.get("RISKAURA_DEV_PASSWORD", "riskaura-dev")
     store = InMemoryUserStore()
     for name, role in (("admin", "admin"), ("analyst", "analyst"), ("viewer", "viewer")):
-        store.add(name, pw, role)
+        store.add(name, os.environ.get(f"RISKAURA_{role.upper()}_PASSWORD") or pw, role)
     return store
 
 

@@ -1,6 +1,6 @@
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backoffMs, feedUrl, kpis, parseMessage, pushCapped, useLiveFeed } from "@/lib/live";
+import { backoffMs, feedUrl, kpis, parseMessage, pushCapped, resolveWsUrl, useLiveFeed } from "@/lib/live";
 import { MemoryRouter } from "react-router-dom";
 import { TransactionsTable } from "@/pages/Transactions";
 import type { DecisionEvent } from "@/lib/types";
@@ -103,5 +103,13 @@ describe("TransactionsTable", () => {
   it("shows a waiting message with no data", () => {
     render(<MemoryRouter><TransactionsTable feed={{ status: "open", alerts: [], decisions: [] }} /></MemoryRouter>);
     expect(screen.getByText(/Waiting for decisions/)).toBeInTheDocument();
+  });
+});
+
+describe("resolveWsUrl", () => {
+  it("turns a relative path into ws/wss on the page's host", () => {
+    expect(resolveWsUrl("/ws", { protocol: "https:", host: "x.hf.space" })).toBe("wss://x.hf.space/ws");
+    expect(resolveWsUrl("/ws", { protocol: "http:", host: "localhost:7860" })).toBe("ws://localhost:7860/ws");
+    expect(resolveWsUrl("ws://a:1/ws")).toBe("ws://a:1/ws");
   });
 });
