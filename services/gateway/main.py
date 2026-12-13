@@ -27,6 +27,7 @@ from services.common.models import Transaction
 from services.common.ratelimit import TokenBucketLimiter
 from services.common.settings import get_settings
 from services.common.users import default_user_store
+from services.gateway.system_health import prometheus_metrics, system_health
 
 SERVICE = "gateway"
 log = setup_logging(SERVICE)
@@ -67,7 +68,8 @@ def http_scorer(base_url: str, timeout_ms: int) -> Scorer:
 
 
 def create_app(producer: EventProducer | None = None, redis=None, scorer: Scorer | None = None,
-               users: UserStore | None = None, limiter: TokenBucketLimiter | None = None) -> FastAPI:
+               users: UserStore | None = None, limiter: TokenBucketLimiter | None = None,
+               health: Callable[[], Awaitable[dict[str, Any]]] | None = None) -> FastAPI:
     s = get_settings()
     state: dict[str, Any] = {}
 
@@ -139,6 +141,22 @@ def create_app(producer: EventProducer | None = None, redis=None, scorer: Scorer
     @app.get("/healthz")
     async def healthz() -> dict:
         return {"status": "ok", "service": SERVICE}
+
+    async def default_health() -> dict[str, Any]:
+        urls = {"scoring": s.scoring_url, "feature": s.feature_url, "case": s.case_url,
+                "realtime": s.realtime_url}
+        report = await system_health(urls, state["redis"], s.postgres_sync_dsn, s.kafka_bootstrap)
+        report["services"].insert(0, {"name": "gateway", "status": "ok", "latency_ms": 0.0, "error": None})
+        return report
+
+    @app.get("/v1/system/health")
+    async def system_health_route(_: Principal = Depends(require_role("viewer"))) -> dict:
+        """Service /healthz, Redis, Postgres and Kafka consumer lag. Never fails on a dead dependency."""
+        return await (health or default_health)()
+
+    @app.get("/v1/system/metrics")
+    async def system_metrics_route(_: Principal = Depends(require_role("viewer"))) -> dict:
+        return await prometheus_metrics(s.prometheus_url)
 
     @app.post("/v1/auth/login")
     async def do_login(req: LoginRequest) -> dict:

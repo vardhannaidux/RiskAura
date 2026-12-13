@@ -93,7 +93,7 @@ services:
     profiles: ["services", "all"]
     env_file: .env
     environment: { OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}", KAFKA_BOOTSTRAP: "kafka:29092", REDIS_URL: "redis://redis:6379/0", POSTGRES_HOST: postgres,
-                   SCORING_URL: "http://scoring:8000", WEB_CONCURRENCY: "${GATEWAY_WORKERS:-6}" }
+                   SCORING_URL: "http://scoring:8000", FEATURE_URL: "http://feature:8000", CASE_URL: "http://case:8000", REALTIME_URL: "http://realtime:8000", PROMETHEUS_URL: "http://prometheus:9090", WEB_CONCURRENCY: "${GATEWAY_WORKERS:-6}" }
     ports: ["8000:8000"]
 
   feature:

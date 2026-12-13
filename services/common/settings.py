@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     model_dir: str = "models"
 
     scoring_url: str = "http://localhost:8002"
+    feature_url: str = "http://localhost:8001"      # feature service has no /healthz: reported as unknown
+    case_url: str = "http://localhost:8003"
+    realtime_url: str = "http://localhost:8005"
+    prometheus_url: str | None = None               # unset = GET /v1/system/metrics reports unavailable
     model_timeout_ms: int = 80
     score_timeout_ms: int = 120
     decision_review_threshold: float = 0.35
