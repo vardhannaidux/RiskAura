@@ -20,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DASH = ROOT / "dashboard"
+SHIP_ROOT = Path("D:/tmp/vercel-ship")      # outside any git repository
 
 
 def main() -> None:
@@ -47,8 +48,20 @@ def main() -> None:
             {"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]},
                     {"source": "/config.json", "headers": [{"key": "Cache-Control", "value": "no-store"}]}],
     }, indent=2), encoding="utf-8")
-    r = subprocess.run([npx, "vercel", "deploy", str(out), "--prod", "--yes"],
-                       cwd=DASH, capture_output=True, text=True, shell=os.name == "nt", check=False)
+    # Deploy from outside the git repo: inside it the CLI links the project to the repo root and ships the
+    # source tree instead of this folder (the site then answers 404).
+    ship = SHIP_ROOT / a.project
+    if ship.exists():
+        shutil.rmtree(ship, ignore_errors=True)
+    shutil.copytree(out, ship, ignore=shutil.ignore_patterns(".vercel"))
+    link = SHIP_ROOT / ".vercel-link" / a.project
+    if link.exists():                      # keep the project link between deploys
+        shutil.copytree(link, ship / ".vercel")
+    r = subprocess.run([npx, "vercel", "deploy", ".", "--prod", "--yes"],
+                       cwd=ship, capture_output=True, text=True, shell=os.name == "nt", check=False)
+    if (ship / ".vercel").exists():
+        shutil.rmtree(link, ignore_errors=True)
+        shutil.copytree(ship / ".vercel", link)
     print(r.stdout[-2000:], r.stderr[-2000:])
     if r.returncode:
         raise SystemExit("vercel deploy failed (did you run `npx vercel login`?)")

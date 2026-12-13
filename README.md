@@ -155,3 +155,22 @@ What this says, plainly:
   next step; one laptop cannot show 1,000 TPS.
 - Optimisations that got here: SHAP explainer cached (110 -> 13 ms), XGBoost booster called directly
   (11 -> 5 ms), Isolation Forest scored by walking trees directly (43 -> 11 ms; identical scores, tested).
+
+## Public demo (free: laptop backend + Vercel dashboard)
+
+Dashboard: **https://riskaura.vercel.app**. The backend runs on this laptop and is reached through a free
+Cloudflare quick tunnel, so the site works only while the laptop is on with Docker Desktop running.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\go_public.py       # start stack + tunnel, publish, then watch the tunnel
+.\.venv\Scripts\python.exe scripts\go_public.py --stop  # close the tunnel
+```
+
+- One proxy port (`127.0.0.1:7860`, `deploy/public/nginx.conf`) serves `/api/<service>/` and `/ws`; metrics
+  stay private. CORS allows only the Vercel site.
+- Demo logins are generated once into `.deploy/public.env` (git-ignored): `viewer` uses
+  `RISKAURA_VIEWER_PASSWORD` (safe to share), `analyst`/`admin` use `RISKAURA_DEV_PASSWORD`.
+- The dashboard reads its backend from `/config.json`, so when the tunnel restarts (new address) the watcher
+  republishes only that file.
+- Needs `D:\tools\cloudflared.exe` and a one-time `npx vercel login`. `deploy/hf/` holds an all-in-one
+  image for a Hugging Face Docker Space, which needs a paid plan.
