@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import { muleRings } from "@/services/endpoints";
 import { filterNetwork, fromInvestigation, fromRing, type Network, nodeStats } from "./model";
 import { type LayoutName, NetworkGraph } from "./NetworkGraph";
+import { Scene } from "@/components/aura/Scene";
+import { LensHero } from "@/components/aura/heroes/LensHero";
 
 function Inspector({ net, id }: { net: Network; id: string }) {
   const s = nodeStats(net, id);
@@ -56,6 +58,19 @@ export default function GraphPage() {
   const inv = useQuery({ queryKey: ["investigation", account], queryFn: () => fetchInvestigation(account!), enabled: mode === "account" && !!account });
 
   const ring = rings.data?.rings.find((r) => r.id === ringId) ?? rings.data?.rings[0] ?? null;
+  // 3D hero: the largest detected ring as a constellation (capped so the layout stays cheap)
+  const topRing = useMemo(() => {
+    const r = rings.data?.rings[0];
+    if (!r) return null;
+    const hubs = new Set(r.central.slice(0, 2).map((c) => c.account_id));
+    const keep = new Set(r.members.slice(0, 60));
+    const top = Math.max(...r.central.map((c) => c.pagerank), 1e-9);
+    const pr = new Map(r.central.map((c) => [c.account_id, c.pagerank / top]));
+    return {
+      nodes: [...keep].map((id) => ({ id, weight: pr.get(id) ?? 0.2, hot: hubs.has(id) })),
+      edges: r.edges.filter((e) => keep.has(e.source) && keep.has(e.target)).map((e) => ({ source: e.source, target: e.target })),
+    };
+  }, [rings.data]);
   const base = useMemo<Network | null>(() => (mode === "rings" ? (ring ? fromRing(ring) : null) : inv.data ? fromInvestigation(inv.data) : null), [mode, ring, inv.data]);
   const net = useMemo(() => (base ? filterNetwork(base, { showDevices, minAmount, keep: account ?? undefined }) : null), [base, showDevices, minAmount, account]);
   // a hierarchy reads well for small rings; large ones are clearer force-directed
@@ -63,7 +78,7 @@ export default function GraphPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Graph intelligence"
+      <PageHeader art={topRing ? <Scene name="constellation" className="h-full w-full" nodes={topRing.nodes} edges={topRing.edges} /> : <LensHero />} title="Graph intelligence"
         description="Money flows and shared devices between accounts. Communities that move money in and straight out, or share phones, are likely mule rings." />
 
       <Tabs value={mode} onValueChange={(v) => { setMode(v as typeof mode); setSelected(null); }}>

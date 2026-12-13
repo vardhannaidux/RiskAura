@@ -18,6 +18,8 @@ import { formatInrCompact, formatMs, formatNumber, formatPct } from "@/lib/forma
 import { geoTransactions, impossibleTravel, listTransactions, systemHealth } from "@/services/endpoints";
 import { useLiveStore } from "@/store/live";
 import { mixSeries, percentile, riskHistogram } from "./charts";
+import { Scene } from "@/components/aura/Scene";
+import { TiltCard } from "@/components/aura/TiltCard";
 
 const GeoMap = lazy(() => import("@/features/geo/GeoMap"));
 
@@ -30,16 +32,16 @@ function Kpi({ label, value, fmt, icon: Icon, tone, hint }: {
   label: string; value: number | null; fmt: (v: number) => string; icon: typeof Activity; tone: keyof typeof TONE; hint: string;
 }) {
   return (
-    <Card className="p-4">
+    <TiltCard className="p-4">
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>{label}</span>
         <span className={`grid h-7 w-7 place-items-center rounded-md ${TONE[tone]}`}><Icon className="h-4 w-4" aria-hidden /></span>
       </div>
-      <div className="mt-2 text-2xl font-semibold tracking-tight tabular md:text-[1.7rem]">
+      <div className="mt-2 text-2xl font-bold tracking-tight tabular md:text-[1.8rem]">
         {value === null ? "—" : <CountUp value={value} format={fmt} />}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-    </Card>
+    </TiltCard>
   );
 }
 
@@ -111,7 +113,7 @@ export default function ControlRoomPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Control room" meta={<LiveBadge status={status} />}
+      <PageHeader art={<Scene name="aura" className="h-full w-full" energy={Math.min(1, perMin / 120)} alert={flaggedRate ?? 0} />} title="Control room" meta={<LiveBadge status={status} />}
         description="Every UPI payment as it is scored: approve, review or decline, with the reasons. Counts are since this page opened unless noted." />
 
       <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-6">

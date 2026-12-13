@@ -22,6 +22,7 @@ export default {
         warn: c("warn"),
         ok: c("ok"),
         info: c("info"),
+        accent: c("accent"),
       },
       fontFamily: { sans: ['"Inter Variable"', "Inter", "ui-sans-serif", "system-ui", "sans-serif"] },
       fontSize: { "2xs": ["0.6875rem", { lineHeight: "1rem" }] },
@@ -29,8 +30,9 @@ export default {
       keyframes: {
         "slide-in": { from: { transform: "translateY(-4px)", opacity: "0" }, to: { transform: "none", opacity: "1" } },
         pulse2: { "0%,100%": { opacity: "1" }, "50%": { opacity: ".45" } },
+        float: { "0%,100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-6px)" } },
       },
-      animation: { "slide-in": "slide-in 180ms ease-out", pulse2: "pulse2 2s ease-in-out infinite" },
+      animation: { "slide-in": "slide-in 180ms ease-out", pulse2: "pulse2 2s ease-in-out infinite", float: "float 6s ease-in-out infinite" },
     },
   },
   plugins: [],

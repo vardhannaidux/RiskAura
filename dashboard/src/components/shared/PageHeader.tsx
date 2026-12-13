@@ -1,22 +1,17 @@
 import type { ReactNode } from "react";
+import { useLocation } from "react-router-dom";
+import { currentNav } from "@/app/nav";
+import { PageHero } from "@/components/aura/PageHero";
 
-/** Consistent page title block: title, one-line purpose, optional actions on the right. */
-export function PageHeader({ title, description, actions, meta }: {
+/** Page title banner (Aurora hero). The eyebrow is the page's navigation group; `art` is its illustration. */
+export function PageHeader({ title, description, actions, meta, art, eyebrow }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
   meta?: ReactNode;
+  art?: ReactNode;
+  eyebrow?: string;
 }) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{title}</h1>
-          {meta}
-        </div>
-        {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
-  );
+  const { pathname } = useLocation();
+  return <PageHero eyebrow={eyebrow ?? currentNav(pathname)?.group ?? "Risk Aura"} title={title} description={description} actions={actions} meta={meta} art={art} />;
 }

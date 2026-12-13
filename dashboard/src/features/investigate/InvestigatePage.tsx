@@ -13,6 +13,7 @@ import { NetworkGraph } from "@/features/graph/NetworkGraph";
 import { formatInr, formatIst, formatNumber } from "@/lib/format";
 import { fetchInvestigation } from "@/lib/investigation";
 import { type GeoCollection, impossibleTravel, listTransactions } from "@/services/endpoints";
+import { LensHero } from "@/components/aura/heroes/LensHero";
 
 const GeoMap = lazy(() => import("@/features/geo/GeoMap"));
 const LAYER_LABEL: Record<string, string> = { rules: "Rules", gbm: "Gradient boosting", anomaly: "Anomaly", graph: "Graph" };
@@ -51,7 +52,7 @@ export default function InvestigatePage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Investigate" description="One account in depth: what it did, why it was flagged, which devices and accounts it is tied to, and where it transacted." />
+      <PageHeader art={<LensHero />} title="Investigate" description="One account in depth: what it did, why it was flagged, which devices and accounts it is tied to, and where it transacted." />
       <form className="flex max-w-xl gap-2" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) { setSelected(null); setParams({ account: draft.trim() }); } }}>
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Account id, e.g. U0001234" aria-label="Account id" maxLength={64} />
         <Button type="submit"><Search className="h-4 w-4" aria-hidden />Investigate</Button>

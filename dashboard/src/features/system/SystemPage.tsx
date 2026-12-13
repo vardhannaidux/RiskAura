@@ -15,6 +15,8 @@ import { formatIst, formatMs, formatNumber, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { type ComponentHealth, systemHealth, systemMetrics } from "@/services/endpoints";
 import { useLiveStore } from "@/store/live";
+import { PulseHero } from "@/components/aura/heroes/PulseHero";
+import { TiltCard } from "@/components/aura/TiltCard";
 
 const GRAFANA_URL = import.meta.env.VITE_GRAFANA_URL as string | undefined;
 
@@ -28,14 +30,14 @@ const METRIC_LABEL: Record<string, { label: string; fmt: (v: number) => string }
 
 function ComponentCard({ c, icon: Icon }: { c: ComponentHealth; icon: typeof Server }) {
   return (
-    <Card className={cn("p-4", c.status === "down" && "border-danger/40", c.status === "degraded" && "border-warn/40")}>
+    <TiltCard className={cn("p-4", c.status === "down" && "ring-1 ring-danger/50", c.status === "degraded" && "ring-1 ring-warn/50")}>
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 font-medium capitalize"><Icon className="h-4 w-4 text-muted-foreground" aria-hidden />{c.name}</span>
         <HealthBadge status={c.status} />
       </div>
       <p className="mt-2 text-sm tabular text-muted-foreground">{c.latency_ms != null ? `responded in ${formatMs(c.latency_ms)}` : "no response time"}</p>
       {c.error && <p className="mt-1 break-words text-xs text-danger">{c.error}</p>}
-    </Card>
+    </TiltCard>
   );
 }
 
@@ -60,7 +62,7 @@ export default function SystemPage() {
   const overall = health.data?.status;
   return (
     <div className="space-y-6">
-      <PageHeader title="System health" description="Live checks of every service and dependency behind the pipeline, refreshed every 10 seconds."
+      <PageHeader art={<PulseHero />} title="System health" description="Live checks of every service and dependency behind the pipeline, refreshed every 10 seconds."
         actions={<>
           {GRAFANA_URL && <Button asChild variant="outline" size="sm"><a href={GRAFANA_URL} target="_blank" rel="noreferrer noopener">Grafana <ExternalLink className="h-3.5 w-3.5" aria-hidden /></a></Button>}
           <Button variant="outline" size="sm" onClick={() => { health.refetch(); metrics.refetch(); }}>

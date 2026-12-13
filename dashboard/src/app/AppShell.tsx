@@ -1,7 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronsLeft, ChevronsRight, Menu, Search, ShieldCheck, X } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, Menu, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { AuraLogo } from "@/components/aura/AuraLogo";
+import { AuroraBackground } from "@/components/aura/AuroraBackground";
+import { Reveal } from "@/components/aura/Reveal";
 import { LiveBadge } from "@/components/LiveBadge";
 import { Tip } from "@/components/ui/menu";
 import { prefersReducedMotion } from "@/lib/motion";
@@ -20,13 +23,11 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
   return (
     <div className="flex h-full flex-col">
       <div className={cn("flex items-center gap-2 py-5", collapsed ? "justify-center px-2" : "px-5")}>
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary shadow-[0_0_24px_-6px_hsl(var(--primary)/0.7)]">
-          <ShieldCheck className="h-5 w-5" aria-hidden />
-        </span>
+        <AuraLogo size={36} animated />
         {!collapsed && (
           <div className="leading-tight">
-            <div className="text-sm font-semibold">Risk Aura</div>
-            <div className="text-2xs text-muted-foreground">Fraud intelligence</div>
+            <div className="text-aurora text-[0.95rem] font-bold tracking-tight">Risk Aura</div>
+            <div className="text-2xs text-muted-foreground">UPI fraud intelligence</div>
           </div>
         )}
       </div>
@@ -41,7 +42,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
                     className={({ isActive }) => cn(
                       "group relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
                       collapsed && "justify-center px-2",
-                      isActive && "bg-primary/10 font-medium text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
+                      isActive && "bg-gradient-to-r from-primary/20 via-secondary/10 to-transparent font-medium text-foreground shadow-[inset_0_0_0_1px_hsl(var(--primary)/0.25)] before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-aurora",
                     )}>
                     <n.icon className="h-4 w-4 shrink-0" aria-hidden />
                     {!collapsed && n.label}
@@ -78,7 +79,8 @@ export default function AppShell() {
         Skip to content
       </a>
       {/* desktop sidebar */}
-      <aside className={cn("sticky top-0 hidden h-screen shrink-0 border-r border-border bg-surface/60 backdrop-blur transition-[width] duration-200 md:block",
+      <AuroraBackground />
+      <aside className={cn("sticky top-0 hidden h-screen shrink-0 border-r border-border/60 bg-surface/40 backdrop-blur-2xl transition-[width] duration-200 md:block",
         collapsed ? "w-[4.25rem]" : "w-60")}>
         <Sidebar collapsed={collapsed} />
         <button onClick={() => set({ sidebarCollapsed: !collapsed })} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -92,7 +94,7 @@ export default function AppShell() {
           <>
             <motion.button aria-label="Close menu" className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={() => setMobileOpen(false)}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-            <motion.aside id="main-menu" className="fixed inset-y-0 left-0 z-40 w-64 border-r border-border bg-surface md:hidden"
+            <motion.aside id="main-menu" className="fixed inset-y-0 left-0 z-40 w-64 border-r border-border bg-surface/95 backdrop-blur-2xl md:hidden"
               initial={{ x: reduced ? 0 : -260 }} animate={{ x: 0 }} exit={{ x: reduced ? 0 : -260 }} transition={{ duration: 0.2 }}>
               <button aria-label="Close menu" onClick={() => setMobileOpen(false)} className="absolute right-3 top-5 rounded-md p-1 text-muted-foreground hover:bg-muted">
                 <X className="h-4 w-4" aria-hidden />
@@ -104,7 +106,7 @@ export default function AppShell() {
       </AnimatePresence>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-background/70 px-4 backdrop-blur-md md:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border/60 bg-background/40 px-4 backdrop-blur-2xl md:px-6">
           <button aria-label="Open menu" aria-controls="main-menu" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}
             className="rounded-md p-1.5 text-muted-foreground hover:bg-muted md:hidden">
             <Menu className="h-5 w-5" aria-hidden />
@@ -118,7 +120,7 @@ export default function AppShell() {
           </nav>
           <div className="ml-auto flex items-center gap-1">
             <button onClick={() => set({ paletteOpen: true })} aria-label="Search and commands (Ctrl+K)"
-              className="flex h-9 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm text-muted-foreground hover:text-foreground md:w-64">
+              className="flex h-9 items-center gap-2 rounded-full border border-border/70 bg-surface/50 px-3.5 text-sm text-muted-foreground backdrop-blur transition-colors hover:border-primary/50 hover:text-foreground md:w-72">
               <Search className="h-4 w-4" aria-hidden />
               <span className="hidden md:inline">Search or jump to…</span>
               <kbd className="ml-auto hidden rounded border border-border px-1.5 text-2xs md:inline">Ctrl K</kbd>
@@ -128,9 +130,7 @@ export default function AppShell() {
           </div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 p-4 focus:outline-none md:p-6">
-          <motion.div key={pathname} initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
-            <Outlet />
-          </motion.div>
+          <Reveal key={pathname} routeKey={pathname}><Outlet /></Reveal>
         </main>
       </div>
       <CommandPalette />

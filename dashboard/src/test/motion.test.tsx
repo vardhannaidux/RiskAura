@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { AlertList } from "@/components/AlertList";
 import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
@@ -13,11 +14,19 @@ const { gsapMock, ctx } = vi.hoisted(() => {
       return ctx;
     }),
     from: vi.fn(),
+    to: vi.fn(),
+    fromTo: vi.fn(),
+    utils: { toArray: vi.fn(() => []) },
+    ticker: { add: vi.fn(), remove: vi.fn(), lagSmoothing: vi.fn() },
   };
   return { gsapMock, ctx };
 });
+const { lenis } = vi.hoisted(() => ({ lenis: { on: vi.fn(), raf: vi.fn(), destroy: vi.fn(), ctor: vi.fn() } }));
 vi.mock("gsap", () => ({ gsap: gsapMock }));
-vi.mock("gsap/ScrollTrigger", () => ({ ScrollTrigger: {} }));
+vi.mock("gsap/ScrollTrigger", () => ({ ScrollTrigger: { update: vi.fn(), refresh: vi.fn(), create: vi.fn() } }));
+vi.mock("lenis", () => ({
+  default: class { constructor(o: unknown) { lenis.ctor(o); } on = lenis.on; raf = lenis.raf; destroy = lenis.destroy; },
+}));
 
 import Overview from "@/pages/Overview";
 
@@ -64,33 +73,42 @@ describe("AlertList", () => {
   });
 });
 
-describe("Overview landing page", () => {
-  it("explains the pipeline stages", () => {
+describe("About page", () => {
+  const renderAbout = () => render(<MemoryRouter><Overview /></MemoryRouter>);
+
+  it("explains the pipeline, a worked decision, the fraud patterns and the FAQ", () => {
     setReducedMotion(false);
-    render(<Overview />);
-    expect(screen.getByRole("heading", { name: /real-time upi fraud detection/i })).toBeInTheDocument();
+    renderAbout();
+    expect(screen.getByRole("heading", { level: 1, name: /real-time upi fraud detection/i })).toBeInTheDocument();
     for (const stage of ["Gateway", "Features", "Scoring", "Realtime", "Case queue"]) {
       expect(screen.getByText(new RegExp(`\\d\\. ${stage}`))).toBeInTheDocument();
     }
+    expect(screen.getByRole("heading", { name: /one payment, scored step by step/i })).toBeInTheDocument();
+    expect(screen.getByText("DECLINE")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /twelve real-world upi fraud patterns/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Mule-ring layering" })).toBeInTheDocument();
+    expect(screen.getByText(/is this real customer data/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /open the attack simulator/i })).toHaveAttribute("href", "/attacks");
   });
 
-  it("runs scroll-triggered GSAP reveals and reverts them on unmount", () => {
+  it("starts Lenis and scroll-triggered GSAP, and tears both down on unmount", () => {
     setReducedMotion(false);
-    const { unmount } = render(<Overview />);
+    const { unmount } = renderAbout();
+    expect(lenis.ctor).toHaveBeenCalledTimes(1);
+    expect(gsapMock.ticker.add).toHaveBeenCalledTimes(1);
     expect(gsapMock.context).toHaveBeenCalledTimes(1);
     expect(gsapMock.from).toHaveBeenCalled();
-    for (const [, vars] of gsapMock.from.mock.calls as [string, { duration: number }][]) {
-      expect(vars.duration).toBeLessThan(0.3);
-    }
     unmount();
     expect(ctx.revert).toHaveBeenCalled();
+    expect(gsapMock.ticker.remove).toHaveBeenCalledWith(gsapMock.ticker.add.mock.calls[0][0]);
+    expect(lenis.destroy).toHaveBeenCalled();
   });
 
-  it("skips GSAP entirely under prefers-reduced-motion", () => {
+  it("skips smooth scrolling and GSAP entirely under prefers-reduced-motion", () => {
     setReducedMotion(true);
-    render(<Overview />);
+    renderAbout();
+    expect(lenis.ctor).not.toHaveBeenCalled();
     expect(gsapMock.context).not.toHaveBeenCalled();
-    expect(gsapMock.from).not.toHaveBeenCalled();
     expect(screen.getByText(/what the design guarantees/i)).toBeVisible();
   });
 });

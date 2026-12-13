@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 import { attackScenarios } from "@/services/endpoints";
 import { useLiveStore } from "@/store/live";
 import { SCENARIO_INFO, scenarioTitle } from "./scenarios";
+import { RadarHero } from "@/components/aura/heroes/RadarHero";
+import { TiltCard } from "@/components/aura/TiltCard";
 
 interface Launch { result: AttackResult; at: number }
 
@@ -117,7 +119,7 @@ export default function AttackLabPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Attack simulator"
+      <PageHeader art={<RadarHero />} title="Attack simulator"
         description="Inject a labelled fraud scenario into the live pipeline and watch it get detected. Every injected transaction is fraud, so caught = sent to review or declined." />
       <RoleGate need="analyst" fallback={<p className="rounded-md bg-warn/10 px-3 py-2 text-sm text-warn">Launching attacks needs the analyst role; you can watch results here.</p>}>
         <Card className="flex flex-wrap items-center gap-3 p-3">
@@ -134,7 +136,7 @@ export default function AttackLabPage() {
           const info = SCENARIO_INFO[s];
           const busy = launch.isPending && launch.variables === s;
           return (
-            <Card key={s} className="flex flex-col p-4">
+            <TiltCard key={s} className="flex h-full flex-col p-4">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-medium">{scenarioTitle(s)}</h3><Crosshair className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
               </div>
@@ -145,7 +147,7 @@ export default function AttackLabPage() {
                   {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Play className="h-3.5 w-3.5" aria-hidden />}{busy ? "Launching…" : "Launch"}
                 </Button>
               </RoleGate>
-            </Card>
+            </TiltCard>
           );
         })}
       </section>

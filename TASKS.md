@@ -135,5 +135,6 @@ Rules for every task: no invented endpoints or schemas, no fake data in producti
 - [x] **T71 — Attack simulator v2** (local): 12 scenario cards with descriptions, configuration, execution timeline, live detection, per-scenario results table and comparison chart.
 - [x] **T72 — System overview** (local): service health grid, latency, consumer lag, Redis/Postgres health, throughput, error rates (T61), Grafana link.
 - [x] **T73 — Quality** (local): ESLint + Prettier, TS strict, axe-core checks in Vitest, Playwright suites (auth, RBAC, navigation, transaction investigation, responsive), production build, Lighthouse run recorded, README frontend section (setup, env vars, dependencies).
-- [ ] **T74 — Motion polish** (local): GSAP timelines for attack demo and counters, Motion layout/presence transitions, AutoAnimate lists, reduced-motion respected everywhere.
+- [x] **T74 — Motion polish** (local): GSAP timelines for attack demo and counters, Motion layout/presence transitions, AutoAnimate lists, reduced-motion respected everywhere.
+- [x] **T75 — Aurora redesign** (local): Aurora theme, glass cards, 3D login globe, aura sphere and ring constellation (three.js, lazy), animated SVG hero art on every page, logo and favicon, About page with Lenis smooth scroll and GSAP ScrollTrigger.
 

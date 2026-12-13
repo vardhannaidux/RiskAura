@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { listTransactions, type TxnPage, type TxnQuery, type TxnRow } from "@/services/endpoints";
 import { useLiveStore } from "@/store/live";
 import { TxnDetail } from "./TxnDetail";
+import { FlowHero } from "@/components/aura/heroes/FlowHero";
 
 const RANGES = { "15m": 15 * 60_000, "1h": 3_600_000, "24h": 86_400_000, all: 0 } as const;
 type Range = keyof typeof RANGES;
@@ -112,7 +113,7 @@ export default function TransactionsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Transactions" description="Every payment the pipeline has seen, joined with its decision. Filter, sort and open any row for the full explanation." />
+      <PageHeader art={<FlowHero />} title="Transactions" description="Every payment the pipeline has seen, joined with its decision. Filter, sort and open any row for the full explanation." />
 
       <Card className="p-3">
         <div className="flex flex-wrap items-center gap-2">

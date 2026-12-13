@@ -20,6 +20,7 @@ import { useAuthStore } from "@/store/auth";
 import { useLiveStore } from "@/store/live";
 import { CaseEvidence } from "./CaseEvidence";
 import { LabelDialog, type LabelForm } from "./LabelDialog";
+import { ShieldHero } from "@/components/aura/heroes/ShieldHero";
 
 const TABS: { value: string; status: CaseStatus | null; label: string }[] = [
   { value: "OPEN", status: "OPEN", label: "Open" },
@@ -70,7 +71,7 @@ export default function CasesPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Cases" description="REVIEW decisions become cases. The queue puts the most uncertain first, where an analyst's label teaches the model the most."
+      <PageHeader art={<ShieldHero />} title="Cases" description="REVIEW decisions become cases. The queue puts the most uncertain first, where an analyst's label teaches the model the most."
         actions={<Button variant="outline" size="sm" onClick={() => cases.refetch()}><RefreshCw className={cn("h-3.5 w-3.5", cases.isFetching && "animate-spin")} aria-hidden />Refresh</Button>} />
       <Tabs value={tab} onValueChange={(v) => { setTab(v); const p = new URLSearchParams(params); p.set("status", v); setParams(p, { replace: true }); }}>
         <TabsList aria-label="Case status">{TABS.map((t) => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}</TabsList>
