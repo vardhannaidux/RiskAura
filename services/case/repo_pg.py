@@ -148,8 +148,10 @@ class PgCaseRepository:
                 at=datetime.now(UTC), actor=actor, action=action, entity_type=entity_type,
                 entity_id=entity_id, details=details))
 
-    async def audit_entries(self, limit: int) -> list[dict[str, Any]]:
+    async def audit_entries(self, limit: int, entity_id: str | None = None) -> list[dict[str, Any]]:
         stmt = select(audit_log).order_by(audit_log.c.id.desc()).limit(limit)
+        if entity_id is not None:
+            stmt = stmt.where(audit_log.c.entity_id == entity_id)
         async with self._engine.connect() as conn:
             rows = (await conn.execute(stmt)).mappings().all()
         return [{"id": r["id"], "at": _ms(r["at"]), "actor": r["actor"], "action": r["action"],

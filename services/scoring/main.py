@@ -33,6 +33,7 @@ from services.common.settings import get_settings
 from services.scoring.combiner import Combiner
 from services.scoring.engine import Layers, ScoringEngine
 from services.scoring.model_health_api import mount_model_health
+from services.scoring.registry_api import mount_registry
 from services.scoring.rules import Rule, RulesEngine
 
 SERVICE = "scoring"
@@ -292,6 +293,7 @@ def create_app(engine: ScoringEngine | None = None, redis=None, producer: EventP
         return decision
 
     mount_model_health(app)
+    mount_registry(app)
     M.mount_metrics(app)
     return app
 

@@ -29,13 +29,13 @@ from services.common import metrics as M
 from services.common import retrain_trigger
 from services.common.auth import ROLE_RANK, decode_token
 from services.common.cors import add_cors
-from services.common.events import TOPIC_ALERTS, TOPIC_DECISION
+from services.common.events import TOPIC_ALERTS, TOPIC_DECISION, TOPIC_LABELS
 from services.common.logging import setup_logging
 from services.common.settings import get_settings
 
 SERVICE = "realtime"
 log = setup_logging(SERVICE)
-TOPICS = (TOPIC_DECISION, TOPIC_ALERTS)
+TOPICS = (TOPIC_DECISION, TOPIC_ALERTS, TOPIC_LABELS)
 QUEUE_SIZE = 500
 SEVERITY = {"page": "HIGH", "ticket": "MEDIUM"}
 

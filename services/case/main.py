@@ -74,7 +74,7 @@ class CaseRepository(Protocol):
     async def save(self, case: Case) -> None: ...
     async def audit(self, actor: str, action: str, entity_type: str, entity_id: str,
                     details: dict[str, Any]) -> None: ...
-    async def audit_entries(self, limit: int) -> list[dict[str, Any]]: ...
+    async def audit_entries(self, limit: int, entity_id: str | None = None) -> list[dict[str, Any]]: ...
 
 
 class InMemoryCaseRepository:
@@ -111,8 +111,9 @@ class InMemoryCaseRepository:
                                 "action": action, "entity_type": entity_type, "entity_id": entity_id,
                                 "details": details})
 
-    async def audit_entries(self, limit: int) -> list[dict[str, Any]]:
-        return self._audit[-limit:][::-1]
+    async def audit_entries(self, limit: int, entity_id: str | None = None) -> list[dict[str, Any]]:
+        rows = [a for a in reversed(self._audit) if entity_id is None or a["entity_id"] == entity_id]
+        return rows[:limit]
 
 
 class LabelRequest(BaseModel):
@@ -311,8 +312,10 @@ def create_app(repo: CaseRepository | None = None, producer: EventProducer | Non
         return asdict(c)
 
     @app.get("/v1/audit")
-    async def audit(limit: int = 100, _: Principal = Depends(require_role("admin"))) -> list[dict]:
-        return await repo.audit_entries(max(1, min(limit, 1000)))
+    async def audit(limit: int = 100, entity_id: str | None = Query(None, min_length=1, max_length=128),
+                    _: Principal = Depends(require_role("admin"))) -> list[dict]:
+        """Newest first. ``entity_id`` (e.g. a case id 'C-<txn_id>') keeps only that entity's entries."""
+        return await repo.audit_entries(max(1, min(limit, 1000)), entity_id)
 
     return app
 

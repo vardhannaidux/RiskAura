@@ -28,6 +28,27 @@ EXPERIMENT = "riskaura-retrain"
 PREVIOUS_TAG = "previous_champion"   # on each champion version: the version it replaced
 
 
+def list_model_versions(tracking_uri: str, model_name: str = MODEL_NAME) -> list[dict[str, Any]]:
+    """Read-only listing for the dashboard (T62): every version, newest first, with its stage
+    (``champion`` / ``challenger`` alias, else ``none``), run metrics and creation time.
+
+    Unlike ``MlflowRegistry`` this creates no experiment and no registered model."""
+    client = MlflowClient(tracking_uri=tracking_uri, registry_uri=tracking_uri)
+    alias_of: dict[str, set[str]] = {}
+    for alias, version in (client.get_registered_model(model_name).aliases or {}).items():
+        alias_of.setdefault(str(version), set()).add(alias)
+    rows: list[dict[str, Any]] = []
+    for mv in client.search_model_versions(f"name='{model_name}'"):
+        aliases = sorted(alias_of.get(str(mv.version), set()) | set(getattr(mv, "aliases", None) or []))
+        stage = CHAMPION if CHAMPION in aliases else CHALLENGER if CHALLENGER in aliases else "none"
+        metrics = ({k: float(v) for k, v in client.get_run(mv.run_id).data.metrics.items()}
+                   if mv.run_id else {})
+        rows.append({"name": model_name, "version": str(mv.version), "stage": stage, "aliases": aliases,
+                     "run_id": mv.run_id, "metrics": metrics, "created_at": int(mv.creation_timestamp)})
+    rows.sort(key=lambda r: int(r["version"]), reverse=True)
+    return rows
+
+
 class MlflowRegistry:
     def __init__(self, tracking_uri: str, artifact_root: str | Path, model_name: str = MODEL_NAME,
                  experiment: str = EXPERIMENT, audit: Any | None = None):
