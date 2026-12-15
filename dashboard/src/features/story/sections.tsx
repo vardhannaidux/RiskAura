@@ -16,7 +16,7 @@ const WHY = [
 
 export function WhySection() {
   return (
-    <section data-why className="space-y-8">
+    <section id="why" data-why className="scroll-mt-20 space-y-8">
       <div className="max-w-2xl">
         <Eyebrow>Why it exists</Eyebrow>
         <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-4xl">Instant payments need instant, explainable defence</h2>
@@ -52,7 +52,7 @@ const REASONS = ["RULE_AMOUNT_CAP_NEW_PAYEE", "Amount far above this payer's usu
 
 export function DecisionSection() {
   return (
-    <section data-decision className="space-y-8">
+    <section id="decision" data-decision className="scroll-mt-20 space-y-8">
       <div className="mx-auto max-w-2xl text-center">
         <Eyebrow>Anatomy of a decision</Eyebrow>
         <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-4xl">One payment, scored step by step</h2>
@@ -121,7 +121,7 @@ export function DecisionSection() {
 /* ---------- Fraud patterns ---------- */
 export function PatternsSection() {
   return (
-    <section data-patterns className="space-y-8">
+    <section id="patterns" data-patterns className="scroll-mt-20 space-y-8">
       <div className="max-w-2xl">
         <Eyebrow>What it catches</Eyebrow>
         <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-4xl">Twelve real-world UPI fraud patterns</h2>
@@ -162,9 +162,9 @@ const TOUR = [
   ["/system", "System health", "Every service, Kafka lag and the live connection."],
 ];
 
-export function RolesAndTour() {
+export function RolesAndTour({ showTour = true }: { showTour?: boolean }) {
   return (
-    <section className="grid gap-10 lg:grid-cols-2">
+    <section className={showTour ? "grid gap-10 lg:grid-cols-2" : "mx-auto max-w-3xl"}>
       <div data-roles className="space-y-5">
         <Eyebrow>Who uses it</Eyebrow>
         <h2 className="text-3xl font-bold tracking-tight">Three roles, least privilege</h2>
@@ -177,7 +177,7 @@ export function RolesAndTour() {
           ))}
         </ul>
       </div>
-      <div data-tour className="space-y-5">
+      {showTour && <div data-tour className="space-y-5">
         <Eyebrow>A tour of the console</Eyebrow>
         <h2 className="text-3xl font-bold tracking-tight">Where to find what</h2>
         <ul className="divide-y divide-border/60 rounded-2xl border border-border/60 bg-surface/40 backdrop-blur">
@@ -190,7 +190,7 @@ export function RolesAndTour() {
             </li>
           ))}
         </ul>
-      </div>
+      </div>}
     </section>
   );
 }
@@ -207,7 +207,7 @@ const FAQ = [
 
 export function FaqSection() {
   return (
-    <section data-faq className="mx-auto max-w-3xl space-y-6">
+    <section id="faq" data-faq className="mx-auto max-w-3xl scroll-mt-20 space-y-6">
       <div className="text-center">
         <Eyebrow>Questions</Eyebrow>
         <h2 className="mt-3 text-3xl font-bold tracking-tight">Frequently asked</h2>

@@ -7,6 +7,9 @@ import { useLiveStore } from "@/store/live";
 // three.js scenes need WebGL: render an empty placeholder. SVG illustration animations (GSAP) are no-ops.
 vi.mock("@/components/aura/Scene", () => ({ Scene: ({ className }: { className?: string }) => <div aria-hidden data-testid="scene" className={className} /> }));
 vi.mock("@/components/aura/useGsap", () => ({ useGsap: () => undefined, gsap: {} }));
+window.scrollTo = () => undefined;   // jsdom does not implement scrolling
+// smooth scrolling has no layout to drive in jsdom
+vi.mock("lenis", () => ({ default: class { on() {} raf() {} destroy() {} } }));
 // mapbox-gl needs WebGL; tests only check the no-token fallback and pure helpers.
 vi.mock("mapbox-gl", () => ({ default: {} }));
 vi.mock("mapbox-gl/dist/mapbox-gl.css", () => ({}));
