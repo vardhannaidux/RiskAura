@@ -26,6 +26,7 @@ ENV = ROOT / ".deploy" / "public.env"
 CLOUDFLARED = Path("D:/tools/cloudflared.exe")
 TUNNEL_LOG = Path("D:/tmp/cloudflared.log")
 PIDFILE = ROOT / ".deploy" / "cloudflared.pid"
+TUNNEL_WAIT_S = 600
 DOCKER = shutil.which("docker") or r"C:\Program Files\Docker\Docker\resources\bin\docker.exe"
 COMPOSE = [DOCKER, "compose", "-f", "docker-compose.yml", "-f", "docker-compose.public.yml",
            "--profile", "core", "--profile", "services"]
@@ -80,6 +81,7 @@ def start_tunnel() -> str:
 
 
 def wait_ok(url: str, timeout: float = 180) -> None:
+    # a new quick tunnel's DNS name can take several minutes to appear when Cloudflare is slow
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
@@ -128,7 +130,7 @@ def watch(backend: str, every_s: int = 60, failures_to_restart: int = 3) -> None
             continue
         backend = start_tunnel()
         try:
-            wait_ok(f"{backend}/api/gateway/healthz")
+            wait_ok(f"{backend}/api/gateway/healthz", timeout=TUNNEL_WAIT_S)
             deploy_dashboard(backend)
             print(f"{time.strftime('%H:%M:%S')} new backend {backend}; dashboard updated", flush=True)
             failures = 0
@@ -140,7 +142,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stop", action="store_true")
     ap.add_argument("--no-watch", action="store_true", help="exit after going live instead of watching")
+    ap.add_argument("--watch", metavar="BACKEND_URL", help="only watch an already-running tunnel (no restart, no deploy)")
     a = ap.parse_args()
+    if a.watch:
+        watch(a.watch.rstrip("/"))
+        return
     if a.stop:
         stop_tunnel()
         print("tunnel stopped (stack still running: docker compose ... stop to stop it)")
@@ -152,7 +158,7 @@ def main() -> None:
     wait_ok("http://127.0.0.1:7860/api/gateway/healthz")
     print("2/4 opening the Cloudflare tunnel ...", flush=True)
     backend = start_tunnel()
-    wait_ok(f"{backend}/api/gateway/healthz")
+    wait_ok(f"{backend}/api/gateway/healthz", timeout=TUNNEL_WAIT_S)
     print(f"    backend: {backend}")
     print("3/4 publishing the dashboard to Vercel ...", flush=True)
     site = deploy_dashboard(backend)
