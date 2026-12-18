@@ -4,7 +4,7 @@ with the dashboard published on Vercel.
     python scripts/go_public.py          # start (or restart) everything and print the public links
     python scripts/go_public.py --stop   # stop the tunnel (the stack keeps running)
 
-Needs Docker Desktop running, D:/tools/cloudflared.exe, and `npx vercel login` done by you.
+Needs Docker Desktop running, .local/tools/cloudflared.exe, and `npx vercel login` done by you.
 Demo credentials are generated once into .deploy/public.env (git-ignored). The site is live only
 while this laptop is on; the tunnel address changes on every start, so the dashboard is redeployed.
 """
@@ -23,8 +23,8 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = ROOT / ".deploy" / "public.env"
-CLOUDFLARED = Path("D:/tools/cloudflared.exe")
-TUNNEL_LOG = Path("D:/tmp/cloudflared.log")
+CLOUDFLARED = ROOT / ".local" / "tools" / "cloudflared.exe"
+TUNNEL_LOG = ROOT / ".local" / "tmp" / "cloudflared.log"
 PIDFILE = ROOT / ".deploy" / "cloudflared.pid"
 TUNNEL_WAIT_S = 600
 DOCKER = shutil.which("docker") or r"C:\Program Files\Docker\Docker\resources\bin\docker.exe"

@@ -65,3 +65,6 @@ reports/load/*.csv
 
 .vercel
 .env*
+
+# local tools, caches, logs and deploy staging (see .local/)
+.local/

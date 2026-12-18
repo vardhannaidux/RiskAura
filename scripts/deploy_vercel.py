@@ -20,7 +20,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DASH = ROOT / "dashboard"
-SHIP_ROOT = Path("D:/tmp/vercel-ship")      # outside any git repository
+# staged at the drive root, outside any git repository, and removed after every deploy
+SHIP_ROOT = Path(ROOT.anchor) / "riskaura-vercel-ship"
+LINK_ROOT = ROOT / ".local" / "vercel-link"   # Vercel project link, kept between deploys (git-ignored)
 
 
 def main() -> None:
@@ -54,14 +56,17 @@ def main() -> None:
     if ship.exists():
         shutil.rmtree(ship, ignore_errors=True)
     shutil.copytree(out, ship, ignore=shutil.ignore_patterns(".vercel"))
-    link = SHIP_ROOT / ".vercel-link" / a.project
+    link = LINK_ROOT / a.project
     if link.exists():                      # keep the project link between deploys
         shutil.copytree(link, ship / ".vercel")
-    r = subprocess.run([npx, "vercel", "deploy", ".", "--prod", "--yes"],
-                       cwd=ship, capture_output=True, text=True, shell=os.name == "nt", check=False)
-    if (ship / ".vercel").exists():
-        shutil.rmtree(link, ignore_errors=True)
-        shutil.copytree(ship / ".vercel", link)
+    try:
+        r = subprocess.run([npx, "vercel", "deploy", ".", "--prod", "--yes"],
+                           cwd=ship, capture_output=True, text=True, shell=os.name == "nt", check=False)
+        if (ship / ".vercel").exists():
+            shutil.rmtree(link, ignore_errors=True)
+            shutil.copytree(ship / ".vercel", link)
+    finally:
+        shutil.rmtree(SHIP_ROOT, ignore_errors=True)
     print(r.stdout[-2000:], r.stderr[-2000:])
     if r.returncode:
         raise SystemExit("vercel deploy failed (did you run `npx vercel login`?)")

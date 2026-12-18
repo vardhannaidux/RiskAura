@@ -172,7 +172,7 @@ Cloudflare quick tunnel, so the site works only while the laptop is on with Dock
   `RISKAURA_VIEWER_PASSWORD` (safe to share), `analyst`/`admin` use `RISKAURA_DEV_PASSWORD`.
 - The dashboard reads its backend from `/config.json`, so when the tunnel restarts (new address) the watcher
   republishes only that file.
-- Needs `D:\tools\cloudflared.exe` and a one-time `npx vercel login`. `deploy/hf/` holds an all-in-one
+- Needs `.local\tools\cloudflared.exe` (git-ignored; download it from Cloudflare) and a one-time `npx vercel login`. `deploy/hf/` holds an all-in-one
   image for a Hugging Face Docker Space, which needs a paid plan.
 
 ## Frontend (dashboard/)

@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STAGE = Path("D:/tmp/riskaura-space")
+STAGE = Path(__file__).resolve().parents[1] / ".local" / "hf-space"
 SECRETS_FILE = ROOT / ".deploy" / "secrets.env"
 INCLUDE = ["pyproject.toml", "services", "simulator", "ml", "db/init", "models", "reports/eval/results.json",
            "reports/drift/drift.json", "deploy/hf", "dashboard"]

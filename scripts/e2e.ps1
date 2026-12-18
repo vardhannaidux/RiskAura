@@ -10,7 +10,7 @@ if (Test-Path $envFile) {
     }
 }
 $env:RISKAURA_E2E = "1"
-$env:PLAYWRIGHT_BROWSERS_PATH = "D:\ms-playwright"
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path (Get-Location) ".local\ms-playwright"
 Set-Location dashboard\e2e
 npx playwright test @args
 exit $LASTEXITCODE
