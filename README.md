@@ -2,9 +2,55 @@
 
 **Real-time UPI fraud and mule-ring detection platform.**
 
-Risk Aura decides **approve / review / decline** for each UPI transaction (target: p99 < 150 ms) and flags accounts that act as money mules. It runs on transactions from its own agent-based UPI simulator with 12 labelled fraud scenarios, and is benchmarked on PaySim and IEEE-CIS.
+### 🔗 Live demo: **[riskaura.vercel.app](https://riskaura.vercel.app)**
 
-> Status: under construction — see [PROGRESS.md](PROGRESS.md). Performance numbers below are **targets**, not measured results.
+Risk Aura decides **approve / review / decline** for each UPI transaction in milliseconds, explains every
+decision with reason codes, and links accounts into the **mule rings** that move stolen money. It runs on its own
+agent-based UPI simulator with 12 labelled fraud scenarios and is benchmarked on PaySim and IEEE-CIS.
+
+[![Risk Aura landing page: sign-in over a 3D globe of India](docs/images/landing-hero.jpg)](https://riskaura.vercel.app)
+
+> **About the live demo:** the dashboard is hosted on Vercel and its landing page (which explains the whole
+> system) is always online. The backend (Kafka, Postgres, Redis and five services) runs on the author's laptop
+> behind a free Cloudflare tunnel, so **sign-in and live data work only while that laptop is online**. To run
+> everything yourself, see [Quick start](#quick-start-local).
+
+## How it works
+
+1. **Ingest.** A payment reaches the **gateway** (JWT auth, rate limits, idempotency) and is published to
+   **Kafka**. Under pressure it answers `503 Retry-After` rather than dropping anything.
+2. **Enrich.** The **feature service** adds rolling payer velocity (1 minute to 24 hours), device and account
+   history from **Redis**.
+3. **Score.** The **scoring service** runs four layers and combines them into one calibrated risk score:
+
+   | Layer | Weight | What it catches |
+   |---|---|---|
+   | Rules (editable) | 0.15 | new-payee amount caps, PIN testing, SIM swap, impossible travel, blocklists |
+   | Gradient boosting | 0.55 | learned fraud patterns, with SHAP reasons |
+   | Isolation forest | 0.10 | behaviour unlike anything the payer has done before |
+   | Graph | 0.20 | payees inside or near mule rings |
+
+   Below **0.30** the payment is approved, from **0.30 to 0.80** it goes to review, at **0.80** and above it is
+   declined; a blocklist hit declines outright. If a layer is down the others are re-weighted and the decision
+   is marked as degraded, so scoring never stops.
+4. **Connect.** The **case service** turns money flows and shared devices into a graph. Label propagation finds
+   communities, PageRank finds their hubs, and rings are ranked by money moved.
+5. **Act.** REVIEW decisions become a priority-ranked **case queue**; the **realtime service** pushes every
+   decision and alert to the dashboard over a websocket in under a second. Analyst labels feed retraining.
+
+| Ingest | Score | Connect |
+|---|---|---|
+| ![Payments from across India](docs/images/journey-ingest.jpg) | ![Scored in milliseconds](docs/images/journey-score.jpg) | ![Linked into mule rings](docs/images/journey-rings.jpg) |
+
+**One payment, step by step** (the real weights and thresholds) and the **12 fraud patterns** it catches:
+
+![Worked decision example](docs/images/decision.jpg)
+![Twelve UPI fraud patterns](docs/images/fraud-patterns.jpg)
+
+**Docker images:** every service is published on Docker Hub under
+[`jayanavardhannaidu`](https://hub.docker.com/u/jayanavardhannaidu) (`riskaura-gateway`, `-feature`,
+`-scoring`, `-case`, `-realtime`, `-attack`, `-migrate`, `-loadgen`). They contain code only: no keys,
+passwords or data.
 
 ## Why it is different
 
@@ -223,5 +269,6 @@ checks; PII masked by the API for non-admins; post-login redirects limited to sa
 
 **Dependencies left out on purpose:** `motion` (framer-motion is the same library, already installed),
 graphology (Cytoscape provides the graph algorithms used), D3 (ECharts + Recharts cover the charts), Lottie (no
-vector animation assets), Lenis (smooth scrolling fights scrollable tables and maps). See
+vector animation assets). Lenis smooth scrolling and three.js 3D scenes are used only on the landing and About
+pages, never on pages with scrollable tables or maps. See
 `docs/frontend-plan.md`.
